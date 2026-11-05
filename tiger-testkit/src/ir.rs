@@ -1,15 +1,18 @@
-//! An interpreter of the IR, for the tests of lowering.
-//!
-//! It is a copy of the IR interpreter and the runtime from
-//! `tiger-opt/tests/codegen.rs`. It does not include the byte layout of
-//! memory or the LLVM part.
+//! An interpreter of the IR, as `tiger_opt::sem` runs it, on the IR's
+//! memory of a `State`.
 
-use std::collections::HashMap;
+use std::cell::Cell;
 
 use tiger_opt::ir::{
-    Addr, Alloc, Arg, Args, BinOp, Dst, Exp, Fun, Lib, PExp, Prog, Rt, Stm, Sys,
+    Addr, Alloc, Arg, Args, BinOp, Dst, Exp, Fun, PExp, Prog, Rt, Stm,
 };
-use tiger_opt::sem::{Fault, Mode, Overflow, Width};
+use tiger_opt::lir::LRt;
+use tiger_opt::sem::{Fault, Mode, Overflow};
+
+use crate::runtime::{RtVal, Stop, runtime};
+use crate::state::{
+    Event, Obj, State, V, enter, leave, literal, read, read_ptr, start, wrap,
+};
 
 /// How a program ends.
 #[derive(Debug, PartialEq)]
@@ -32,13 +35,7 @@ pub struct Run {
 /// Run `prog` on `input`.  Each iteration of a loop and each call uses a
 /// unit of `fuel`.
 pub fn run(prog: &Prog, input: &[u8], mode: Mode, fuel: u64) -> Run {
-    let mut st = State {
-        input: input.to_vec(),
-        ..State::default()
-    };
-    for (k, s) in prog.strs.iter().enumerate() {
-        st.strs.insert(literal(k as u32), s.clone());
-    }
+    let mut st = start(&prog.strs, input, mode);
     let end = match run_ir(&prog.main, &mut st, fuel, &prog.funs, mode) {
         IrEnd::Done => End::Done,
         IrEnd::Break(n) => panic!("Break({n}) left the main statement"),
@@ -57,187 +54,14 @@ pub fn run(prog: &Prog, input: &[u8], mode: Mode, fuel: u64) -> Run {
     Run { output, end }
 }
 
-fn bits(m: Mode) -> u32 {
-    match m.width {
-        Width::W32 => 32,
-        Width::W64 => 64,
-    }
-}
-
-fn wrap(v: i128, m: Mode) -> i128 {
-    let modulus = 1i128 << bits(m);
-    let min = -(modulus / 2);
-    (v - min).rem_euclid(modulus) + min
-}
-
-/// A word of the IR's memory.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum V {
-    I(i64),
-    P(u64),
-}
-
-/// A block of the IR's memory: the fields of a record, or the elements of
-/// an array (the IR does not tell them apart).
-#[derive(Clone, Debug, PartialEq)]
-struct Obj {
-    words: Vec<V>,
-}
-
-/// An event of the outside world (`RUNTIME_SPEC.md` §1).
-#[derive(Clone, Debug, PartialEq)]
-enum Event {
-    Out(Vec<u8>),
-    Flush,
-    In(Option<u8>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct State {
-    regs: HashMap<u32, i64>,
-    /// Pointer temporaries, as addresses: `0` is `nil`, `literal(k)` is
-    /// string literal `k`, and other addresses are blocks.
-    ptrs: HashMap<u32, u64>,
-    /// The memory, by block: records and arrays ...
-    mem: HashMap<u64, Obj>,
-    /// ... and strings.
-    strs: HashMap<u64, Vec<u8>>,
-    /// The block the runtime allocates next.
-    next: u64,
-    /// The events so far, and the input not read yet.
-    events: Vec<Event>,
-    input: Vec<u8>,
-}
-
-impl Default for State {
-    fn default() -> State {
-        State {
-            regs: HashMap::new(),
-            ptrs: HashMap::new(),
-            mem: HashMap::new(),
-            strs: HashMap::new(),
-            next: 1,
-            events: Vec::new(),
-            input: Vec::new(),
-        }
-    }
-}
-
-impl State {
-    /// A new block.
-    fn alloc(&mut self) -> u64 {
-        self.next += 1;
-        self.next - 1
-    }
-}
-
-fn read(st: &State, r: u32, m: Mode) -> i128 {
-    wrap(*st.regs.get(&r).unwrap_or(&0) as i128, m)
-}
-
-fn read_ptr(st: &State, r: u32) -> u64 {
-    *st.ptrs.get(&r).unwrap_or(&0)
-}
-
-/// The address of string literal `k`, apart from every block.
-fn literal(k: u32) -> u64 {
-    (1 << 48) + k as u64
-}
-
-// ----- the runtime -----------------------------------------------------------
-
-/// How a run ends early: a fault, or `exit`.
-#[derive(Debug, PartialEq)]
-enum Stop {
-    Fault(Fault),
-    Exit(i128),
-}
-
-impl From<Fault> for Stop {
-    fn from(f: Fault) -> Stop {
-        Stop::Fault(f)
-    }
-}
-
-/// An argument or a result of the runtime: an integer, or the characters
-/// of a string.
-enum RtVal {
-    I(i128),
-    S(Vec<u8>),
-}
-
-/// A `Sys` or `Lib` function of the runtime (`RUNTIME_SPEC.md` §3, §4) on
-/// its arguments and the outside world of `st`: its result, if any.  A
-/// string that `nil` points to is empty.
-fn runtime(f: Rt, a: &[RtVal], st: &mut State) -> Result<Option<RtVal>, Stop> {
-    let int = |k: usize| match &a[k] {
-        RtVal::I(v) => *v,
-        RtVal::S(_) => panic!("a string for an integer"),
-    };
-    let s = |k: usize| match &a[k] {
-        RtVal::S(v) => v.clone(),
-        RtVal::I(_) => panic!("an integer for a string"),
-    };
-    Ok(match f {
-        Rt::Sys(Sys::Print) => {
-            st.events.push(Event::Out(s(0)));
-            None
-        }
-        Rt::Sys(Sys::Flush) => {
-            st.events.push(Event::Flush);
-            None
-        }
-        Rt::Sys(Sys::Getchar) => {
-            if st.input.is_empty() {
-                st.events.push(Event::In(None));
-                Some(RtVal::S(vec![]))
-            } else {
-                let c = st.input.remove(0);
-                st.events.push(Event::In(Some(c)));
-                Some(RtVal::S(vec![c]))
-            }
-        }
-        Rt::Sys(Sys::Exit) => return Err(Stop::Exit(int(0))),
-        Rt::Lib(Lib::Ord) => {
-            Some(RtVal::I(s(0).first().map_or(-1, |&c| c as i128)))
-        }
-        Rt::Lib(Lib::Chr) => {
-            let i = int(0);
-            if !(0..=255).contains(&i) {
-                return Err(Stop::Fault(Fault::ChrRange));
-            }
-            Some(RtVal::S(vec![i as u8]))
-        }
-        Rt::Lib(Lib::Size) => Some(RtVal::I(s(0).len() as i128)),
-        Rt::Lib(Lib::Substring) => {
-            let (x, i, n) = (s(0), int(1), int(2));
-            if i < 0 || n < 0 || i + n > x.len() as i128 {
-                return Err(Stop::Fault(Fault::SubstringRange));
-            }
-            Some(RtVal::S(x[i as usize..(i + n) as usize].to_vec()))
-        }
-        Rt::Lib(Lib::Concat) => Some(RtVal::S([s(0), s(1)].concat())),
-        Rt::Lib(Lib::Not) => Some(RtVal::I((int(0) == 0) as i128)),
-        Rt::Lib(Lib::StringEq) => Some(RtVal::I((s(0) == s(1)) as i128)),
-        Rt::Lib(Lib::StringCmp) => Some(RtVal::I(match s(0).cmp(&s(1)) {
-            std::cmp::Ordering::Less => -1,
-            std::cmp::Ordering::Equal => 0,
-            std::cmp::Ordering::Greater => 1,
-        })),
-        Rt::Alloc(_) => unreachable!("the IR makes its own blocks"),
-    })
-}
-
-// ----- the IR, directly ------------------------------------------------------
-
-/// The characters of the string at `p`.
-fn ir_str(st: &State, p: u64) -> Vec<u8> {
+/// The characters of the IR's string at `p`.
+pub fn ir_str(st: &State, p: u64) -> Vec<u8> {
     if p == 0 { vec![] } else { st.strs[&p].clone() }
 }
 
 /// The block and the word an address finds: the pointer, then the index,
 /// then the `nil` and bounds checks.
-fn eval_addr(a: &Addr, st: &State, m: Mode) -> Result<(u64, usize), Fault> {
+pub fn eval_addr(a: &Addr, st: &State, m: Mode) -> Result<(u64, usize), Fault> {
     match a {
         Addr::Field(p, k) => match peval(p, st, m)? {
             0 => Err(Fault::Nil),
@@ -262,7 +86,7 @@ fn load(a: &Addr, st: &State, m: Mode) -> Result<V, Fault> {
     Ok(st.mem[&b].words[k])
 }
 
-fn peval(p: &PExp, st: &State, m: Mode) -> Result<u64, Fault> {
+pub fn peval(p: &PExp, st: &State, m: Mode) -> Result<u64, Fault> {
     Ok(match p {
         PExp::Nil => 0,
         PExp::Temp(x) => read_ptr(st, *x),
@@ -274,7 +98,7 @@ fn peval(p: &PExp, st: &State, m: Mode) -> Result<u64, Fault> {
     })
 }
 
-fn eval(e: &Exp, st: &State, m: Mode) -> Result<i128, Fault> {
+pub fn eval(e: &Exp, st: &State, m: Mode) -> Result<i128, Fault> {
     let fin = |v: i128| {
         if wrap(v, m) == v {
             Ok(v)
@@ -310,7 +134,7 @@ fn eval(e: &Exp, st: &State, m: Mode) -> Result<i128, Fault> {
     })
 }
 
-fn arg_val(x: &Arg, st: &State, m: Mode) -> Result<V, Fault> {
+pub fn arg_val(x: &Arg, st: &State, m: Mode) -> Result<V, Fault> {
     Ok(match x {
         Arg::Int(e) => V::I(eval(e, st, m)? as i64),
         Arg::Ptr(p) => V::P(peval(p, st, m)?),
@@ -318,7 +142,7 @@ fn arg_val(x: &Arg, st: &State, m: Mode) -> Result<V, Fault> {
 }
 
 /// The values of the arguments, left to right.
-fn arg_vals(a: &Args, st: &State, m: Mode) -> Result<Vec<V>, Fault> {
+pub fn arg_vals(a: &Args, st: &State, m: Mode) -> Result<Vec<V>, Fault> {
     let mut vs = Vec::new();
     let mut rest = a;
     while let Args::Cons(x, r) = rest {
@@ -328,8 +152,8 @@ fn arg_vals(a: &Args, st: &State, m: Mode) -> Result<Vec<V>, Fault> {
     Ok(vs)
 }
 
-/// Assign a value to a temporary of its sort.
-fn assign(d: &Dst, v: V, st: &mut State) {
+/// Assign a value to a temporary or a register of its sort.
+pub fn assign(d: &Dst, v: V, st: &mut State) {
     match (d, v) {
         (Dst::Int(t), V::I(i)) => {
             st.regs.insert(*t, i);
@@ -342,7 +166,7 @@ fn assign(d: &Dst, v: V, st: &mut State) {
 }
 
 /// The statements without control flow or calls of Tiger functions.
-fn exec(s: &Stm, st: &mut State, m: Mode) -> Result<(), Stop> {
+pub fn exec(s: &Stm, st: &mut State, m: Mode) -> Result<(), Stop> {
     match s {
         Stm::Nop => {}
         Stm::Move(t, e) => {
@@ -359,12 +183,16 @@ fn exec(s: &Stm, st: &mut State, m: Mode) -> Result<(), Stop> {
             let x = arg_val(v, st, m)?;
             st.mem.get_mut(&b).unwrap().words[k] = x;
         }
+        Stm::Seq(a, b) => {
+            exec(a, st, m)?;
+            exec(b, st, m)?;
+        }
         Stm::RtCall(d, Rt::Alloc(k), a) => {
             // the values, left to right, then a new block: a record holds
             // them, an array `n` copies of the second
             let vs = arg_vals(a, st, m)?;
-            let words = match k {
-                Alloc::Record => vs,
+            let (array, words) = match k {
+                Alloc::Record => (false, vs),
                 Alloc::Array | Alloc::ArrayPtr => {
                     let V::I(n) = vs[0] else {
                         unreachable!("a length")
@@ -372,17 +200,22 @@ fn exec(s: &Stm, st: &mut State, m: Mode) -> Result<(), Stop> {
                     if n < 0 {
                         return Err(Stop::Fault(Fault::NegativeSize));
                     }
-                    vec![vs[1]; n as usize]
+                    (true, vec![vs[1]; n as usize])
                 }
             };
-            let b = st.alloc();
-            st.mem.insert(b, Obj { words });
+            let b = st.new_block();
+            st.mem.insert(b, Obj { array, words });
             let Some(Dst::Ptr(x)) = d else {
                 unreachable!("an ill-typed allocation")
             };
             st.ptrs.insert(*x, b);
         }
         Stm::RtCall(d, f, a) => {
+            let f = match f {
+                Rt::Sys(g) => LRt::Sys(*g),
+                Rt::Lib(g) => LRt::Lib(*g),
+                Rt::Alloc(_) => unreachable!("handled above"),
+            };
             // the arguments, left to right
             let mut vs = Vec::new();
             for v in arg_vals(a, st, m)? {
@@ -392,9 +225,9 @@ fn exec(s: &Stm, st: &mut State, m: Mode) -> Result<(), Stop> {
                 });
             }
             // a new string is a new block
-            let v = match runtime(*f, &vs, st)? {
+            let v = match runtime(f, &vs, st)? {
                 Some(RtVal::S(x)) => {
-                    let b = st.alloc();
+                    let b = st.new_block();
                     st.strs.insert(b, x);
                     Some(V::P(b))
                 }
@@ -412,11 +245,9 @@ fn exec(s: &Stm, st: &mut State, m: Mode) -> Result<(), Stop> {
     Ok(())
 }
 
-// ----- control flow ----------------------------------------------------------
-
 /// How a run of the IR ends.
 #[derive(Debug, PartialEq)]
-enum IrEnd {
+pub enum IrEnd {
     Done,
     Break(u32),
     Fault(Fault),
@@ -424,23 +255,30 @@ enum IrEnd {
     Timeout,
 }
 
-/// The temporaries of an activation.
-type Frame = (HashMap<u32, i64>, HashMap<u32, u64>);
-
-/// A call starts with no temporary set, and the caller's come back when it
-/// returns; memory and the outside world are shared.
-fn enter(st: &mut State) -> Frame {
-    (std::mem::take(&mut st.regs), std::mem::take(&mut st.ptrs))
+thread_local! {
+    /// The calls of Tiger functions that have returned on this thread,
+    /// those made by a callee, and how deep in calls the run is.
+    static RETURNS: Cell<u64> = const { Cell::new(0) };
+    static NESTED: Cell<u64> = const { Cell::new(0) };
+    static DEPTH: Cell<u64> = const { Cell::new(0) };
 }
 
-fn leave(st: &mut State, caller: Frame) {
-    (st.regs, st.ptrs) = caller;
+/// The calls that have returned on this thread so far, and those of them
+/// that a callee made: for tests to show that they made such calls.
+pub fn returns() -> (u64, u64) {
+    (RETURNS.with(Cell::get), NESTED.with(Cell::get))
 }
 
 /// The IR with `If`, `While`, `Break` and calls, as `src/sem.rs` runs it:
 /// each iteration of a loop and each call uses a unit of fuel, and the body
 /// gets the rest.
-fn run_ir(s: &Stm, st: &mut State, fuel: u64, fs: &[Fun], m: Mode) -> IrEnd {
+pub fn run_ir(
+    s: &Stm,
+    st: &mut State,
+    fuel: u64,
+    fs: &[Fun],
+    m: Mode,
+) -> IrEnd {
     match s {
         Stm::Seq(a, b) => match run_ir(a, st, fuel, fs, m) {
             IrEnd::Done => run_ir(b, st, fuel, fs, m),
@@ -486,7 +324,10 @@ fn run_ir(s: &Stm, st: &mut State, fuel: u64, fs: &[Fun], m: Mode) -> IrEnd {
             for (p, v) in fun.params.iter().zip(vs) {
                 assign(p, v, st);
             }
-            match run_ir(&fun.body, st, fuel - 1, fs, m) {
+            DEPTH.with(|n| n.set(n.get() + 1));
+            let end = run_ir(&fun.body, st, fuel - 1, fs, m);
+            DEPTH.with(|n| n.set(n.get() - 1));
+            match end {
                 IrEnd::Done | IrEnd::Break(_) => {}
                 o => return o,
             }
@@ -497,6 +338,10 @@ fn run_ir(s: &Stm, st: &mut State, fuel: u64, fs: &[Fun], m: Mode) -> IrEnd {
             leave(st, caller);
             if let Some(d) = d {
                 assign(d, v, st);
+            }
+            RETURNS.with(|n| n.set(n.get() + 1));
+            if DEPTH.with(|n| n.get()) > 0 {
+                NESTED.with(|n| n.set(n.get() + 1));
             }
             IrEnd::Done
         }

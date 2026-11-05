@@ -9,6 +9,10 @@ description = "Verus-verified optimisation rule engine for the Tiger Tree IR"
 # Must match the Verus release in nix/flake.nix.
 vstd = "=0.0.0-2026-10-25-0158"
 
+[dev-dependencies]
+# The interpreters and the random programs of the executable tests.
+tiger-testkit = { path = "../tiger-testkit" }
+
 [package.metadata.verus]
 verify = true
 

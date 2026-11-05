@@ -9,7 +9,7 @@ use std::path::Path;
 use support::lowered;
 use tiger_opt::sem::Fault;
 use tiger_opt::shape::{Shape, Ty};
-use tiger_testkit::interp::End;
+use tiger_testkit::ir::End;
 
 /// Run `source` on `input`; it must end as `end`, with output `output`.
 fn expect_run(source: &str, input: &str, output: &str, end: End) {

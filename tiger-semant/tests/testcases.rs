@@ -8,7 +8,7 @@ use std::panic;
 use std::path::Path;
 use std::thread;
 
-use tiger_testkit::interp::End;
+use tiger_testkit::ir::End;
 
 /// The cases, objects of string fields as `cases.json` writes them: no
 /// field holds a brace, a comma or a colon.

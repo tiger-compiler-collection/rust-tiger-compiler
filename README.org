@@ -14,7 +14,8 @@ Implementation/, written in Rust.
 | =tiger-opt/=     | Verified IR between the checked AST and LLVM IR, an   |
 |                  | optional optimiser, and code generation to a model of |
 |                  | LLVM IR, all verified; see its =README.md=            |
-| =tiger-testkit/= | Support for the tests only: an interpreter of the IR  |
+| =tiger-testkit/= | Support for the tests only: interpreters of the IR    |
+|                  | and of LIR, a runtime, and random programs            |
 | =testcases/=     | Whole Tiger programs with expected input and output;  |
 |                  | see =testcases/README.md=                             |
 | =nix/=           | Nix flake providing the development shell             |

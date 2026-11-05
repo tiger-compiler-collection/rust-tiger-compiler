@@ -483,6 +483,7 @@ dependencies = [
 name = "tiger-opt"
 version = "0.1.0"
 dependencies = [
+ "tiger-testkit",
  "vstd",
 ]
 

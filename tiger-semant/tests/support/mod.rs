@@ -9,7 +9,7 @@ use tiger_opt::sem::{Mode, Overflow, Width};
 use tiger_opt::shape::check_shapes;
 use tiger_opt::wf::check_prog;
 use tiger_semant::{Lowered, lower};
-use tiger_testkit::interp;
+use tiger_testkit::ir;
 
 /// The targets of the first stage: 64-bit words, wrapping arithmetic.
 pub const MODE: Mode = Mode {
@@ -50,6 +50,6 @@ pub fn lowered(source: &str) -> Lowered {
 }
 
 /// Lower `source` and run it on `input`.
-pub fn run(source: &str, input: &[u8]) -> interp::Run {
-    interp::run(&lowered(source).prog, input, MODE, FUEL)
+pub fn run(source: &str, input: &[u8]) -> ir::Run {
+    ir::run(&lowered(source).prog, input, MODE, FUEL)
 }

@@ -692,8 +692,11 @@ from the LLVM Language Reference: on integers, on pointers (`null`,
 string literals as the addresses of global constants, `icmp eq ptr`),
 and on a memory of bytes (`getelementptr inbounds`, `load` and `store`
 of `W / 8` bytes, pointers stored as addresses). That interpreter
-reports `sdiv`'s undefined cases, and accesses outside the object a
-pointer points into or not aligned to a word. The
+reports `sdiv`'s undefined cases, and accesses outside the object at
+the pointer or not aligned to a word. It is in the test-only crate
+`tiger-testkit`, with the interpreter of the IR, the runtime and the
+random programs that these tests use, so that the tests of the other
+crates can use them too. The
 test compares its results with the IR on random straight-line programs
 in all four modes. If the `select` that keeps `-1` away from `sdiv` is
 removed, the test reports `sdiv overflow`. Another test runs
