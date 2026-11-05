@@ -14,6 +14,8 @@ Implementation/, written in Rust.
 | =tiger-opt/=     | Verified IR between the checked AST and LLVM IR, an   |
 |                  | optional optimiser, and code generation to a model of |
 |                  | LLVM IR, all verified; see its =README.md=            |
+| =tiger-codegen/= | Emitter from that model of LLVM IR to LLVM IR, with   |
+|                  | inkwell; not verified                                 |
 | =tiger-testkit/= | Support for the tests only: interpreters of the IR    |
 |                  | and of LIR, a runtime, and random programs            |
 | =testcases/=     | Whole Tiger programs with expected input and output;  |
@@ -36,10 +38,9 @@ The shell provides:
   release was built against, so bump the two together.
 - Verus (=verus=, =cargo verus=), the upstream binary release wrapped to
   use the toolchain above instead of rustup.
-
-LLVM 22 and inkwell for the backend are not in the shell yet; they come
-with the emitter crate =tiger-codegen=. The move to LLVM 23 waits for
-nixos-26.11.
+- LLVM 22 from the binary cache, for inkwell in =tiger-codegen=. The
+  shell sets =LLVM_SYS_221_PREFIX=, and the crate links the shared
+  library =libLLVM=. The move to LLVM 23 waits for nixos-26.11.
 
 Build and test the whole workspace from the repository root:
 

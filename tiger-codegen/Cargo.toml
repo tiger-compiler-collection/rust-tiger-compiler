@@ -1,0 +1,24 @@
+[package]
+name = "tiger-codegen"
+version = "0.1.0"
+authors = ["Pusen Yi"]
+edition = "2024"
+description = "Emitter from the verified LIR of tiger-opt to LLVM IR"
+
+[dependencies]
+tiger-opt = { path = "../tiger-opt" }
+# LLVM 22 from the dev shell (`LLVM_SYS_221_PREFIX`), with only the back
+# ends of the planned targets.  It is linked as the shared library
+# `libLLVM`, which brings its own libffi, zlib and libxml2: a static link
+# needs those three as well.
+inkwell = { version = "0.11", default-features = false, features = [
+    "llvm22-1-prefer-dynamic",
+    "no-libffi-linking",
+    "target-x86",
+    "target-aarch64",
+    "target-riscv",
+    "target-mips",
+] }
+
+[dev-dependencies]
+tiger-testkit = { path = "../tiger-testkit" }
