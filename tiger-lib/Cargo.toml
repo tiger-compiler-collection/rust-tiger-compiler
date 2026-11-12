@@ -1,0 +1,18 @@
+[package]
+name = "tiger-lib"
+version = "0.1.0"
+authors = ["Pusen Yi"]
+edition = "2024"
+description = "The Tiger runtime library, verified against the runtime's contract in tiger-opt"
+
+[dependencies]
+# Must match the Verus release in nix/flake.nix.
+vstd = "=0.0.0-2026-10-25-0158"
+# Only for the specifications the functions are verified against.
+tiger-opt = { path = "../tiger-opt" }
+
+[package.metadata.verus]
+verify = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_only)'] }
