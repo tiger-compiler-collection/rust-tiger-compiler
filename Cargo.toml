@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "tiger-ast",
     "tiger-codegen",
+    "tiger-lib",
     "tiger-opt",
     "tiger-semant",
     "tiger-testkit",

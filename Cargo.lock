@@ -604,6 +604,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tiger-lib"
+version = "0.1.0"
+dependencies = [
+ "tiger-opt",
+ "vstd",
+]
+
+[[package]]
 name = "tiger-opt"
 version = "0.1.0"
 dependencies = [
