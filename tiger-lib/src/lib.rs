@@ -12,6 +12,9 @@
 //!   `init_array_ptr` take from the room, and their checks
 //! - [`io`]: `print`, `flush`, `getchar` and `exit`, on trusted primitives
 //!   for standard output and input
+//! - [`abi`]: the layer below, trusted: the exports that compiled code
+//!   calls, on objects in native memory, and the entry that runs a
+//!   compiled program
 //!
 //! Each function is proved to do what the contract says, for every memory
 //! and every list of argument values that its arguments represent: a
@@ -22,10 +25,12 @@
 //! object it makes.
 //!
 //! What is trusted besides the contract: the primitives of [`io`]
-//! (`external_body`, with specifications on the outside world), and the
-//! layer, not written yet, that turns the objects in native memory into
-//! the slices these functions take, places a new string at the next block
-//! with its length first, and reports a `Stop` (`RUNTIME_SPEC.md` §2).
+//! (`external_body`, with specifications on the outside world), and
+//! [`abi`], which turns the objects in native memory into the slices these
+//! functions take, places each new object at the next block as the ABI
+//! lays it out, and reports a `Stop` (`RUNTIME_SPEC.md` §2).
+#[cfg(target_pointer_width = "64")]
+pub mod abi;
 pub mod alloc;
 pub mod contract;
 pub mod io;

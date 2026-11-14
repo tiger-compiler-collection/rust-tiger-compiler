@@ -9,6 +9,8 @@ generation in `tiger-opt` trusts. `RUNTIME_SPEC.md` describes it in words.
 ```sh
 cd tiger-lib && cargo verus verify      # tiger-opt, then tiger-lib
 cargo test -p tiger-lib
+# the archive to link into compiled programs, with C's main
+cargo build -p tiger-lib --release --features entry
 ```
 
 ## The contract
@@ -76,12 +78,39 @@ contract says (`Stop`).
   do it. The buffering policy of `RUNTIME_SPEC.md` §6 is inside them and
   not in the specifications, since the trace has only the events: `read`
   flushes the output first.
-- The layer below, not written yet (decision 47 of `OPT_HANDOFF.md`). It
-  exports the functions with `extern "C"`, turns the objects in native
-  memory into the slices these functions take, places each new object at
-  the next block (a string with its length first, an array with its
-  length and copies), and reports a `Stop` through the `noreturn` error
-  handler or `exit`.
+- The layer below, `abi` (decision 47 of `OPT_HANDOFF.md`), described in
+  the next section.
+
+## The ABI layer
+
+`abi` is plain Rust for 64-bit hosts, outside the proofs. It exports each
+function as `tiger_lib_<function>` with `extern "C"`, and the error
+handler `tiger_lib_fault(i32)`, whose code is the position of the fault in
+the declaration of `Fault` (`abi::FAULTS`). Each export reads its
+arguments from native memory, calls the verified function, and then
+places the new object and keeps the room left, or ends the program.
+
+- Objects are word-aligned. A string is its length as an `i64`, then its
+  characters; a null pointer reads as the empty string. A record is a word
+  for each field, and at least one. An array is its length, then its
+  elements.
+- New objects come from an arena of twice the cap, reserved once and
+  zeroed by the OS when first touched. The room does not count the
+  padding after a string's characters, which is shorter than the length
+  word, so the arena never fills up before the room runs out. The arena
+  does not move while the program runs.
+- The state (`Io`, the room, the arena) belongs to the thread that starts
+  it: `start(cap, io)` and `finish()`, or `run(cap, main)`, which runs a
+  compiled main on standard output and input and exits with code 0.
+- A fault or no room flushes standard output, writes `tiger: <message>`
+  to standard error, and exits with code 1. `exit(i)` flushes and exits
+  with code `i as i32`. An internal error, such as a call with no runtime
+  running, aborts.
+- With the feature `entry`, the crate also exports C's `main`, which runs
+  `tiger_main` with the cap `tiger_heap_cap`, both from the compiled
+  module. It is a feature so that Rust programs that link the crate keep
+  their own `main`. The crate builds as an rlib and a staticlib; on macOS
+  a program links the archive with `-lSystem -lc -lm`.
 
 ## Tests
 
@@ -98,6 +127,21 @@ independently of `tiger-opt`:
   short;
 - negative and huge lengths;
 - input and output through an `Io` in memory.
+
+`tests/abi.rs` calls the exports in one process, as compiled code does,
+and reads the objects they make as the layout says: new strings, `nil` as
+the empty string, the string functions on literals and on new strings,
+records and arrays, a run of random allocations that never overlap, and
+`start`'s checks. `tests/stop.rs` has no harness: it runs itself again as
+a child for each case and checks the exit code, standard output and
+standard error of each way a program ends: every fault code, the faults
+of `chr`, `substring` and negative arrays, `exit`, the room each object
+takes (exactly and one byte short), an arena full of the strings with the
+most padding, `run`, and internal errors.
+
+Mutation checks of `abi`: 19 of 20 mutations make a test fail. The one
+that does not is `run` without `finish`: when the process exits, the
+thread's destructors drop the runtime, which flushes the output anyway.
 
 Mutation checks:
 

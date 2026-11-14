@@ -5,6 +5,15 @@ authors = ["Pusen Yi"]
 edition = "2024"
 description = "The Tiger runtime library, verified against the runtime's contract in tiger-opt"
 
+[lib]
+# An rlib for Rust programs (the tests, and the JIT tests of tiger-codegen),
+# and a staticlib to link into compiled programs, built with `entry`.
+crate-type = ["rlib", "staticlib"]
+
+[features]
+# Export C's `main`, which runs the compiled module's `tiger_main`.
+entry = []
+
 [dependencies]
 # Must match the Verus release in nix/flake.nix.
 vstd = "=0.0.0-2026-10-25-0158"
@@ -16,3 +25,7 @@ verify = true
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_only)'] }
+
+[[test]]
+name = "stop"
+harness = false
