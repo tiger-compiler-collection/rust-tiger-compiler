@@ -180,14 +180,21 @@ impl Diagnostic {
     /// Render one-based line and byte column, including CRLF input. No lexer
     /// state or SML's internal position offset is needed.
     pub fn render(&self, source: &str) -> String {
-        let prefix = &source.as_bytes()[..self.pos.min(source.len())];
-        let line = prefix.iter().filter(|&&b| b == b'\n').count() + 1;
-        let column = prefix
-            .iter()
-            .rposition(|&b| b == b'\n')
-            .map_or(prefix.len() + 1, |newline| prefix.len() - newline);
+        let (line, column) = line_column(source, self.pos);
         format!("{line}.{column}:{}:{}", self.severity(), self.kind)
     }
+}
+
+/// The one-based line and byte column of byte `pos` of `source`, as
+/// [`Diagnostic::render`] gives them; CRLF input counts its lines alike.
+pub fn line_column(source: &str, pos: Pos) -> (usize, usize) {
+    let prefix = &source.as_bytes()[..pos.min(source.len())];
+    let line = prefix.iter().filter(|&&b| b == b'\n').count() + 1;
+    let column = prefix
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map_or(prefix.len() + 1, |newline| prefix.len() - newline);
+    (line, column)
 }
 
 impl fmt::Display for Diagnostic {

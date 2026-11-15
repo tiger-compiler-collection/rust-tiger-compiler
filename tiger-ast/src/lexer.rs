@@ -62,27 +62,41 @@ impl Default for LexicalError {
     }
 }
 
-impl fmt::Display for LexicalError {
-    /// One clause naming the fault, and the byte it is at. Composing that
-    /// into a full diagnostic, with a line and column, is the caller's.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl LexicalError {
+    /// The byte the fault is at.
+    pub fn at(&self) -> usize {
         use LexicalError::*;
 
         match self {
-            UnexpectedChar { at, ch } => {
-                write!(f, "unexpected character {ch:?} at byte {at}")
-            }
-            UnterminatedComment { at, depth } => {
-                write!(f, "unterminated comment at byte {at}, {depth} deep")
-            }
-            UnterminatedString { at } => {
-                write!(f, "unterminated string literal at byte {at}")
-            }
-            BadStringEscape { at, kind } => write!(f, "{kind} at byte {at}"),
-            IntegerOverflow { at } => {
-                write!(f, "integer literal too large at byte {at}")
-            }
+            UnexpectedChar { at, .. }
+            | UnterminatedComment { at, .. }
+            | UnterminatedString { at }
+            | BadStringEscape { at, .. }
+            | IntegerOverflow { at } => *at,
         }
+    }
+
+    /// One clause naming the fault, without where it is.
+    pub fn fault(&self) -> String {
+        use LexicalError::*;
+
+        match self {
+            UnexpectedChar { ch, .. } => format!("unexpected character {ch:?}"),
+            UnterminatedComment { depth, .. } => {
+                format!("unterminated comment ({depth} deep)")
+            }
+            UnterminatedString { .. } => "unterminated string literal".into(),
+            BadStringEscape { kind, .. } => kind.to_string(),
+            IntegerOverflow { .. } => "integer literal too large".into(),
+        }
+    }
+}
+
+impl fmt::Display for LexicalError {
+    /// The fault, and the byte it is at. Composing that into a full
+    /// diagnostic, with a line and column, is the caller's.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} at byte {}", self.fault(), self.at())
     }
 }
 

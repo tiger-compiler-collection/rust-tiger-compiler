@@ -70,6 +70,7 @@ use tiger_testkit::random::*;
 use tiger_testkit::state::{
     Event, Obj, State, V, block_addr, literal, read, start,
 };
+use tiger_testkit::staticlib;
 
 mod support;
 use support::{
@@ -782,28 +783,11 @@ fn tmp() -> &'static Path {
     Path::new(env!("CARGO_TARGET_TMPDIR"))
 }
 
-/// The runtime's static library with C's `main` (the feature `entry`).
-/// It is built once from the workspace's source, in a target directory of
-/// its own, so that the workspace's `libtiger_lib.a` (without `main`) stays
-/// as it is.
+/// The runtime's static library with C's `main`, built once, in a target
+/// directory of the test's own.
 fn runtime_lib() -> &'static Path {
     static LIB: OnceLock<PathBuf> = OnceLock::new();
-    LIB.get_or_init(|| {
-        let dir = tmp().join("runtime");
-        let manifest =
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../tiger-lib/Cargo.toml");
-        let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let out = Command::new(cargo)
-            .args(["build", "--quiet", "--features", "entry"])
-            .args(["--manifest-path", manifest, "--target-dir"])
-            .arg(&dir)
-            .env_remove("LIBRARY_PATH")
-            .output()
-            .unwrap();
-        let err = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "cannot build the runtime:\n{err}");
-        dir.join("debug/libtiger_lib.a")
-    })
+    LIB.get_or_init(|| staticlib::build(&tmp().join("runtime")))
 }
 
 /// The executable of `c` for the host's target, named `name`.

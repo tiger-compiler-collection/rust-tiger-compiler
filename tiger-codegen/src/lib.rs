@@ -8,7 +8,7 @@
 
 pub mod target;
 
-pub use target::{Target, configure, link, write_object};
+pub use target::{Artifact, Target, configure, link, make, write_object};
 
 use std::collections::HashMap;
 use std::fmt;
@@ -101,7 +101,7 @@ pub enum Error {
     Verify(String),
     /// The cap of the heap is negative, or not below `2^(W-1)` bytes.
     HeapCap(i64),
-    /// LLVM has no machine for the target, or cannot write the object.
+    /// LLVM has no machine for the target, or cannot write the output.
     Target(String),
     /// The linker fails, or there is none for the target.
     Link(String),

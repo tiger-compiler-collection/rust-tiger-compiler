@@ -1,0 +1,22 @@
+[package]
+name = "tiger-cmd"
+version = "0.1.0"
+authors = ["Pusen Yi"]
+edition = "2024"
+description = "tigercc, the Tiger compiler"
+
+[[bin]]
+name = "tigercc"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+tiger-ast = { path = "../tiger-ast" }
+tiger-codegen = { path = "../tiger-codegen" }
+tiger-opt = { path = "../tiger-opt" }
+tiger-semant = { path = "../tiger-semant" }
+
+[dev-dependencies]
+# For the runtime's messages that the tests expect.
+tiger-lib = { path = "../tiger-lib" }
+tiger-testkit = { path = "../tiger-testkit" }

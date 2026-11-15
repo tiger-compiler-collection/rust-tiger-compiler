@@ -4,20 +4,25 @@
 //! A target is an architecture and an OS, named like an LLVM triple. What
 //! a program means depends only on the target's word size; the rest is
 //! for the back end: LLVM's triple, CPU, features and relocation model,
-//! and how to link. Only the host's target exists for now.
+//! and how to link. Only the host's target exists for now. [`make`] does
+//! all of it for a compiled program.
 
-use std::path::Path;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{self, Command};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{env, fs};
 
 use inkwell::OptimizationLevel;
+use inkwell::context::Context;
 use inkwell::module::Module;
 use inkwell::targets::{
     CodeModel, FileType, InitializationConfig, RelocMode, Target as LlvmTarget,
     TargetMachine, TargetTriple,
 };
+use tiger_opt::compile::LProg;
 use tiger_opt::sem::Width;
 
-use crate::Error;
+use crate::{Error, add_heap_cap, emit};
 
 /// A target: an architecture and an OS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,4 +188,64 @@ pub fn link(
             output.status
         )))
     }
+}
+
+/// What [`make`] writes.
+#[derive(Clone, Copy, Debug)]
+pub enum Artifact<'a> {
+    /// The module, as the text of LLVM IR.
+    LlvmIr,
+    /// An object file.
+    Object,
+    /// An executable, linked with the runtime's static library at the
+    /// path.
+    Executable(&'a Path),
+}
+
+/// Make `lp`, a program compiled for `target`'s word size, into `out`: the
+/// module named `name`, for `target`, with a heap cap of `cap` bytes, as
+/// `artifact`. On success, what the linker wrote, if it ran: usually
+/// nothing.
+pub fn make(
+    lp: &LProg,
+    target: Target,
+    cap: i64,
+    name: &str,
+    artifact: Artifact,
+    out: &Path,
+) -> Result<String, Error> {
+    let cx = Context::create();
+    let w = target.width();
+    let module = emit(&cx, lp, w, name)?;
+    let tm = target.machine()?;
+    configure(&module, &tm);
+    add_heap_cap(&module, cap, w)?;
+    match artifact {
+        Artifact::LlvmIr => {
+            module
+                .print_to_file(out)
+                .map_err(|e| Error::Target(e.to_string()))?;
+            Ok(String::new())
+        }
+        Artifact::Object => {
+            write_object(&tm, &module, out)?;
+            Ok(String::new())
+        }
+        Artifact::Executable(runtime) => {
+            let obj = temp_object(name);
+            write_object(&tm, &module, &obj)?;
+            let linked = link(target, &[&obj], runtime, out);
+            let _ = fs::remove_file(&obj);
+            linked
+        }
+    }
+}
+
+/// A path for an object file that only the link needs, in the system's
+/// directory for temporary files: unique to this process and this call.
+fn temp_object(name: &str) -> PathBuf {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let k = CALLS.fetch_add(1, Ordering::Relaxed);
+    let file = format!("tigercc-{}-{k}-{name}.o", process::id());
+    env::temp_dir().join(file)
 }

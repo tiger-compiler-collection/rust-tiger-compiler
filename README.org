@@ -20,8 +20,11 @@ Implementation/, written in Rust.
 | =tiger-lib/=     | The runtime library: a core verified against the      |
 |                  | runtime's contracts, and the C ABI that compiled code |
 |                  | calls; see its =README.md=                            |
+| =tiger-cmd/=     | =tigercc=, the compiler: from a Tiger program to an   |
+|                  | executable, an object file or LLVM IR                 |
 | =tiger-testkit/= | Support for the tests only: interpreters of the IR    |
-|                  | and of LIR, a runtime, and random programs            |
+|                  | and of LIR, a runtime, random programs, the cases of  |
+|                  | =testcases/=, and a build of the runtime to link      |
 | =testcases/=     | Whole Tiger programs with expected input and output;  |
 |                  | see =testcases/README.md=                             |
 | =nix/=           | Nix flake providing the development shell             |
@@ -59,6 +62,25 @@ Verify the Verus proofs of =tiger-opt=:
 cd tiger-opt && cargo verus verify
 #+end_src
 
+* Usage
+
+=tigercc= compiles one program for this machine (AArch64 macOS for now)
+and links it with the runtime's static library, which it takes from
+=--runtime= until the runtime has an installation. Build that library
+with its feature =entry= in a target directory of its own, so that the
+workspace's build of =tiger-lib= does not replace it:
+
+#+begin_src sh
+cargo build -p tiger-lib --features entry --target-dir target/runtime
+cargo run -p tiger-cmd -- --runtime target/runtime/debug/libtiger_lib.a \
+    -o queue testcases/algorithms/queue.tig
+./queue
+#+end_src
+
+=tigercc --help= lists the options: the output (=--emit= an executable,
+an object file or LLVM IR), the target, what an integer overflow does,
+and the cap of the heap. There are no optimisations yet.
+
 * Status
 
 - [X] Lexer
@@ -67,5 +89,7 @@ cd tiger-opt && cargo verus verify
 - [X] Escape analysis
 - [X] Verified IR, optimiser and code generation to a model of LLVM IR
 - [X] Lowering from the checked AST to the IR
-- [ ] LLVM IR generation (inkwell)
-- [ ] Runtime library
+- [X] LLVM IR generation (inkwell)
+- [X] Runtime library
+- [X] The compiler =tigercc=, for AArch64 macOS
+- [ ] MIPS32 on SPIM, and an installation of the runtime
