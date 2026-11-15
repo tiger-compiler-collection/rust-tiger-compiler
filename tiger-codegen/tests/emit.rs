@@ -1,9 +1,15 @@
 //! The modules that the emitter makes: LLVM's verifier accepts the module
 //! of each random program, for both word sizes. The parts of a module that
-//! the runtime depends on are as `RUNTIME_SPEC.md` gives them.
+//! the runtime depends on are as `RUNTIME_SPEC.md` gives them, and so is
+//! the object file of a module for the host's target.
+
+use std::fs;
+use std::path::Path;
 
 use inkwell::context::Context;
-use tiger_codegen::{Error, emit};
+use tiger_codegen::{
+    Error, Target, add_heap_cap, configure, emit, write_object,
+};
 use tiger_opt::cfg::Cfg;
 use tiger_opt::compile::{LProg, compile};
 use tiger_opt::ir::{
@@ -150,4 +156,63 @@ fn the_emitter_rejects_malformed_programs() {
         vec![Instr::Call(to_ptr, size, s)],
         Term::Ret
     )));
+}
+
+#[test]
+fn a_module_for_the_host_has_its_triple_its_layout_and_a_heap_cap() {
+    let t = Target::host().expect("the host is a target");
+    assert_eq!(Target::from_name(t.name()), Some(t));
+    assert_eq!(Target::from_name("mipsel-unknown-linux"), None);
+    let w = t.width();
+    let trap = Mode {
+        width: w,
+        overflow: Overflow::Trap,
+    };
+    let lp = compile(&vec![], small(), trap).unwrap();
+    let cx = Context::create();
+    let module = emit(&cx, &lp, w, "t").unwrap();
+    let tm = t.machine().unwrap();
+    configure(&module, &tm);
+    add_heap_cap(&module, t.default_heap_cap(), w).unwrap();
+    module.verify().unwrap();
+    let text = module.print_to_string().to_string();
+    let triple = "target triple = \"arm64-apple-macosx11.0.0\"";
+    assert!(text.contains(triple), "{text}");
+    // Mach-O's mangling, which puts `_` before each symbol
+    assert!(text.contains("target datalayout = \"e-m:o-"), "{text}");
+    // 512 MiB, which the runtime's entry reads as an `i64`
+    let cap = "@tiger_heap_cap = constant i64 536870912, align 8";
+    assert!(text.contains(cap), "{text}");
+
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("small.o");
+    write_object(&tm, &module, &path).unwrap();
+    let obj = fs::read(&path).unwrap();
+    let word = |k: usize| {
+        u32::from_le_bytes(obj[4 * k..4 * k + 4].try_into().unwrap())
+    };
+    // Mach-O for 64 bits, AArch64, an object file
+    assert_eq!(word(0), 0xfeed_facf);
+    assert_eq!(word(1), 0x0100_000c);
+    assert_eq!(word(3), 1);
+    let has = |s: &[u8]| obj.windows(s.len()).any(|w| w == s);
+    assert!(has(b"_tiger_heap_cap\0"));
+    assert!(has(b"_tiger_main\0"));
+    assert!(has(b"_tiger_lib_print\0"));
+}
+
+#[test]
+fn a_heap_cap_is_below_half_of_the_address_space() {
+    let cap = |c: i64, w: Width| {
+        let cx = Context::create();
+        let module = cx.create_module("t");
+        add_heap_cap(&module, c, w)?;
+        Ok::<_, Error>(module.print_to_string().to_string())
+    };
+    assert!(matches!(cap(-1, Width::W64), Err(Error::HeapCap(-1))));
+    assert!(cap(i64::MAX, Width::W64).is_ok());
+    let t = cap((1 << 31) - 1, Width::W32).unwrap();
+    let w32 = "@tiger_heap_cap = constant i32 2147483647, align 4";
+    assert!(t.contains(w32), "{t}");
+    assert!(matches!(cap(1 << 31, Width::W32), Err(Error::HeapCap(_))));
+    assert!(matches!(cap(-1, Width::W32), Err(Error::HeapCap(-1))));
 }

@@ -4,6 +4,11 @@
 //! The emitter is not verified, so it is part of the trusted base. Each LIR
 //! instruction becomes the fixed short sequence of LLVM instructions that
 //! its comment in `tiger_opt::lir` gives. The emitter does no optimisation.
+//! The module `target` makes object files and executables of a module.
+
+pub mod target;
+
+pub use target::{Target, configure, link, write_object};
 
 use std::collections::HashMap;
 use std::fmt;
@@ -37,6 +42,10 @@ pub const MAIN: &str = "tiger_main";
 
 /// The error handler of the runtime. It does not return.
 pub const FAULT: &str = "tiger_lib_fault";
+
+/// The cap of the heap in bytes. The module exports it, and the entry of
+/// the runtime reads it.
+pub const HEAP_CAP: &str = "tiger_heap_cap";
 
 /// The symbol of function `k` of the program.
 pub fn fun_symbol(k: usize) -> String {
@@ -90,6 +99,12 @@ pub enum Error {
     Builder(BuilderError),
     /// The LLVM verifier rejects the module.
     Verify(String),
+    /// The cap of the heap is negative, or not below `2^(W-1)` bytes.
+    HeapCap(i64),
+    /// LLVM has no machine for the target, or cannot write the object.
+    Target(String),
+    /// The linker fails, or there is none for the target.
+    Link(String),
 }
 
 impl From<BuilderError> for Error {
@@ -104,6 +119,11 @@ impl fmt::Display for Error {
             Error::Malformed(m) => write!(f, "malformed LIR: {m}"),
             Error::Builder(e) => write!(f, "LLVM builder: {e}"),
             Error::Verify(m) => write!(f, "LLVM verifier: {m}"),
+            Error::HeapCap(c) => {
+                write!(f, "a heap cap of {c} bytes is out of range")
+            }
+            Error::Target(m) => write!(f, "LLVM target: {m}"),
+            Error::Link(m) => write!(f, "link: {m}"),
         }
     }
 }
@@ -172,8 +192,8 @@ fn rt_sig(f: LRt) -> (Vec<Sort>, Option<Sort>) {
 /// - the main statement as `void tiger_main()`;
 /// - a declaration of each runtime function that the code calls.
 ///
-/// The module has no target triple and no data layout. The caller sets
-/// them for its target.
+/// The module has no target triple, no data layout and no cap of the heap.
+/// The caller sets them for its target ([`configure`], [`add_heap_cap`]).
 pub fn emit<'ctx>(
     cx: &'ctx Context,
     lp: &LProg,
@@ -190,6 +210,27 @@ pub fn emit<'ctx>(
     e.body(main, &lp.main.blocks, &[], None)?;
     module.verify().map_err(|m| Error::Verify(m.to_string()))?;
     Ok(module)
+}
+
+/// Add the cap of the heap, `cap` bytes, to `module` for words of `w`
+/// bits: `@tiger_heap_cap = constant iW cap`, external and aligned to a
+/// word. The cap must be at least 0 and below `2^(W-1)` bytes
+/// (`RUNTIME_SPEC.md`, §6). A module gets one cap only.
+pub fn add_heap_cap(module: &Module, cap: i64, w: Width) -> Result<(), Error> {
+    let cx = module.get_context();
+    let (int, bits, align) = match w {
+        Width::W32 => (cx.i32_type(), 32, 4),
+        Width::W64 => (cx.i64_type(), 64, 8),
+    };
+    if cap < 0 || cap >> (bits - 1) != 0 {
+        return Err(Error::HeapCap(cap));
+    }
+    assert!(module.get_global(HEAP_CAP).is_none(), "a second heap cap");
+    let g = module.add_global(int, None, HEAP_CAP);
+    g.set_initializer(&int.const_int(cap as u64, false));
+    g.set_constant(true);
+    g.set_alignment(align);
+    Ok(())
 }
 
 struct Emitter<'a, 'ctx> {

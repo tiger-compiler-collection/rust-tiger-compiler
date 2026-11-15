@@ -1,0 +1,186 @@
+//! The targets of the compiler, and how a module becomes an object file
+//! and an executable.
+//!
+//! A target is an architecture and an OS, named like an LLVM triple. What
+//! a program means depends only on the target's word size; the rest is
+//! for the back end: LLVM's triple, CPU, features and relocation model,
+//! and how to link. Only the host's target exists for now.
+
+use std::path::Path;
+use std::process::Command;
+
+use inkwell::OptimizationLevel;
+use inkwell::module::Module;
+use inkwell::targets::{
+    CodeModel, FileType, InitializationConfig, RelocMode, Target as LlvmTarget,
+    TargetMachine, TargetTriple,
+};
+use tiger_opt::sem::Width;
+
+use crate::Error;
+
+/// A target: an architecture and an OS.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// AArch64 macOS.
+    Aarch64AppleDarwin,
+}
+
+impl Target {
+    /// Every target.
+    pub const ALL: [Target; 1] = [Target::Aarch64AppleDarwin];
+
+    /// The name of the target.
+    pub fn name(self) -> &'static str {
+        match self {
+            Target::Aarch64AppleDarwin => "aarch64-apple-darwin",
+        }
+    }
+
+    /// The target named `name`.
+    pub fn from_name(name: &str) -> Option<Target> {
+        Target::ALL.into_iter().find(|t| t.name() == name)
+    }
+
+    /// The target of the machine that the compiler runs on, if there is
+    /// one.
+    pub fn host() -> Option<Target> {
+        if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
+            Some(Target::Aarch64AppleDarwin)
+        } else {
+            None
+        }
+    }
+
+    /// The size of a word, of an `int` and of a pointer.
+    pub fn width(self) -> Width {
+        match self {
+            Target::Aarch64AppleDarwin => Width::W64,
+        }
+    }
+
+    /// The cap of the heap when the user gives none: 512 MiB on a 64-bit
+    /// target.
+    pub fn default_heap_cap(self) -> i64 {
+        match self {
+            Target::Aarch64AppleDarwin => 512 << 20,
+        }
+    }
+
+    /// LLVM's triple. The OS version is macOS 11, the first on AArch64,
+    /// so that the linker takes the object for any later version.
+    fn triple(self) -> TargetTriple {
+        match self {
+            Target::Aarch64AppleDarwin => {
+                TargetTriple::create("arm64-apple-macosx11.0.0")
+            }
+        }
+    }
+
+    /// LLVM's CPU and features: those of the first Apple M1, as clang's.
+    fn cpu(self) -> (&'static str, &'static str) {
+        match self {
+            Target::Aarch64AppleDarwin => ("apple-m1", ""),
+        }
+    }
+
+    /// The relocation model: macOS requires position-independent code.
+    fn reloc(self) -> RelocMode {
+        match self {
+            Target::Aarch64AppleDarwin => RelocMode::PIC,
+        }
+    }
+
+    /// The libraries that a program links after the runtime's static
+    /// library: those the runtime needs (rustc's `native-static-libs`).
+    fn libs(self) -> &'static [&'static str] {
+        match self {
+            Target::Aarch64AppleDarwin => &["-lSystem", "-lc", "-lm"],
+        }
+    }
+
+    /// LLVM's machine for the target.
+    pub fn machine(self) -> Result<TargetMachine, Error> {
+        let config = InitializationConfig::default();
+        match self {
+            Target::Aarch64AppleDarwin => {
+                LlvmTarget::initialize_aarch64(&config)
+            }
+        }
+        let triple = self.triple();
+        let target = LlvmTarget::from_triple(&triple)
+            .map_err(|e| Error::Target(e.to_string()))?;
+        let (cpu, features) = self.cpu();
+        target
+            .create_target_machine(
+                &triple,
+                cpu,
+                features,
+                OptimizationLevel::Default,
+                self.reloc(),
+                CodeModel::Default,
+            )
+            .ok_or_else(|| {
+                Error::Target(format!(
+                    "LLVM has no machine for {}",
+                    self.name()
+                ))
+            })
+    }
+}
+
+/// Set the triple and the data layout of `module` to those of `tm`.
+pub fn configure(module: &Module, tm: &TargetMachine) {
+    module.set_triple(&tm.get_triple());
+    module.set_data_layout(&tm.get_target_data().get_data_layout());
+}
+
+/// Write `module` to `path` as an object file of `tm`.
+pub fn write_object(
+    tm: &TargetMachine,
+    module: &Module,
+    path: &Path,
+) -> Result<(), Error> {
+    tm.write_to_file(module, FileType::Object, path)
+        .map_err(|e| Error::Target(e.to_string()))
+}
+
+/// Link the object files `objects` and the runtime's static library
+/// `runtime` (built with its feature `entry`) into the executable `out`,
+/// with the C compiler `cc` as the driver of the system's linker. On
+/// success, what the linker wrote, such as warnings: usually nothing.
+///
+/// The paths are arguments of the child, with no shell, so they may have
+/// spaces. The child does not get `LIBRARY_PATH`: the link needs no
+/// directory of libraries, and one there can bring in a wrong library (the
+/// SDK of the Command Line Tools stops the dev shell's `ld` from finding
+/// `libSystem`).
+pub fn link(
+    target: Target,
+    objects: &[&Path],
+    runtime: &Path,
+    out: &Path,
+) -> Result<String, Error> {
+    if Target::host() != Some(target) {
+        let t = target.name();
+        return Err(Error::Link(format!("no linker for {t} on this machine")));
+    }
+    let output = Command::new("cc")
+        .arg("-o")
+        .arg(out)
+        .args(objects)
+        .arg(runtime)
+        .args(target.libs())
+        .env_remove("LIBRARY_PATH")
+        .output()
+        .map_err(|e| Error::Link(format!("cannot run cc: {e}")))?;
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    if output.status.success() {
+        Ok(said)
+    } else {
+        Err(Error::Link(format!(
+            "cc ends with {}:\n{said}",
+            output.status
+        )))
+    }
+}

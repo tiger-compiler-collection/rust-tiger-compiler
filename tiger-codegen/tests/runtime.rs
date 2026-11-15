@@ -31,19 +31,33 @@
 //! `default<O2>` before the JIT. To look into case 12 of `calls`, with its
 //! LIR, its module and what the interpreter does: `RT_CASE="calls 12"
 //! cargo test -p tiger-codegen --test runtime`.
+//!
+//! The suite `exe` runs its programs as the compiler's output runs: each
+//! becomes an object file for the host's target, with the case's cap as
+//! `tiger_heap_cap`, which `cc` links with the runtime's static library
+//! into an executable. The library is built with its feature `entry`, in
+//! a target directory of its own under `CARGO_TARGET_TMPDIR`. The test
+//! sets `LIBRARY_PATH` to a directory with a `libSystem.tbd` that `ld`
+//! cannot read, which stops each link that passes the variable on.
 
 use std::collections::HashMap;
+use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::process::{self, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use std::{env, thread};
+use std::{env, fs, thread};
 
 use inkwell::context::Context;
 use inkwell::execution_engine::ExecutionEngine;
 use inkwell::module::Module;
-use tiger_codegen::{FAULT, MAIN, emit, fun_symbol, rt_symbol};
+use inkwell::passes::PassBuilderOptions;
+use tiger_codegen::{
+    FAULT, MAIN, Target, add_heap_cap, configure, emit, fun_symbol, link,
+    rt_symbol, write_object,
+};
 use tiger_lib::abi::{self, OUT_OF_MEMORY, fault_message};
 use tiger_lib::io::Io;
 use tiger_opt::compile::{LProg, compile};
@@ -219,17 +233,21 @@ enum Run {
 /// - `rooms`: objects of every kind, with the cap that they take;
 /// - `funs`: calls of Tiger functions that call the runtime, from the
 ///   harness;
-/// - `main`: the same from `tiger_main`.
+/// - `main`: the same from `tiger_main`;
+/// - `exe`: programs like those of `main`, as executables, each with the
+///   cap that its run takes. Few: macOS checks each new executable when
+///   it first starts, one at a time, for about 0.15 s.
 ///
 /// The cap of a case is the one that its generator gives (`CAP` for no
 /// cap), or a small one, or the one that its run takes (`tighten`).
-const SUITES: [(&str, usize); 6] = [
+const SUITES: [(&str, usize); 7] = [
     ("calls", 400),
     ("flow", 200),
     ("alloc", 300),
     ("rooms", 200),
     ("funs", 200),
     ("main", 200),
+    (EXE, 60),
 ];
 
 /// The cap for the room that a generator leaves.
@@ -366,7 +384,7 @@ fn case(suite: &str, i: usize) -> Case {
                     cap: cap(init.room),
                     run: Run::Main,
                 };
-                tighten(&mut c, &mut r, 3);
+                tighten(&mut c, &mut r, if suite == EXE { 1 } else { 3 });
                 return c;
             }
         };
@@ -754,12 +772,98 @@ fn child(spec: &str) -> ! {
     process::exit(0)
 }
 
+// ===== the executables ======================================================
+
+/// The suite whose cases run as executables.
+const EXE: &str = "exe";
+
+/// The directory for the executables and the runtime's library.
+fn tmp() -> &'static Path {
+    Path::new(env!("CARGO_TARGET_TMPDIR"))
+}
+
+/// The runtime's static library with C's `main` (the feature `entry`).
+/// It is built once from the workspace's source, in a target directory of
+/// its own, so that the workspace's `libtiger_lib.a` (without `main`) stays
+/// as it is.
+fn runtime_lib() -> &'static Path {
+    static LIB: OnceLock<PathBuf> = OnceLock::new();
+    LIB.get_or_init(|| {
+        let dir = tmp().join("runtime");
+        let manifest =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../tiger-lib/Cargo.toml");
+        let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let out = Command::new(cargo)
+            .args(["build", "--quiet", "--features", "entry"])
+            .args(["--manifest-path", manifest, "--target-dir"])
+            .arg(&dir)
+            .env_remove("LIBRARY_PATH")
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "cannot build the runtime:\n{err}");
+        dir.join("debug/libtiger_lib.a")
+    })
+}
+
+/// The executable of `c` for the host's target, named `name`.
+fn build_exe(c: &Case, name: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let t = Target::host().expect("the host is a target");
+    let same = (c.m.width, t.width());
+    let same =
+        matches!(same, (Width::W32, Width::W32) | (Width::W64, Width::W64));
+    assert!(same, "a case for the host's word size");
+    let cx = Context::create();
+    let module = emit(&cx, &c.lp, t.width(), name)?;
+    let tm = t.machine()?;
+    configure(&module, &tm);
+    add_heap_cap(&module, c.cap, t.width())?;
+    if c.opt {
+        let opts = PassBuilderOptions::create();
+        module.run_passes("default<O2>", &tm, opts)?;
+    }
+    let dir = tmp().join("exe");
+    fs::create_dir_all(&dir)?;
+    let obj = dir.join(format!("{name}.o"));
+    write_object(&tm, &module, &obj)?;
+    let exe = dir.join(name);
+    let said = link(t, &[&obj], runtime_lib(), &exe)?;
+    fs::remove_file(&obj)?;
+    if !said.is_empty() {
+        return Err(format!("the linker warns:\n{said}").into());
+    }
+    Ok(exe)
+}
+
+/// Run case `i` of `suite` as an executable, on input `input`.
+fn run_exe(suite: &str, i: usize, input: &[u8]) -> End {
+    let c = case(suite, i);
+    match build_exe(&c, &format!("{suite}-{i}")) {
+        Ok(exe) => {
+            let end = run(Command::new(&exe), input);
+            fs::remove_file(&exe).unwrap();
+            end
+        }
+        Err(e) => End {
+            code: None,
+            out: vec![],
+            err: format!("no executable: {e}").into_bytes(),
+        },
+    }
+}
+
 // ===== the parent ===========================================================
 
 /// Run case `i` of `suite` in a child, on input `input`.
 fn spawn(suite: &str, i: usize, input: &[u8]) -> End {
-    let mut child = Command::new(env::current_exe().unwrap())
-        .env(CHILD, format!("{suite} {i}"))
+    let mut cmd = Command::new(env::current_exe().unwrap());
+    cmd.env(CHILD, format!("{suite} {i}"));
+    run(cmd, input)
+}
+
+/// Run `cmd` on input `input`, for `CASE_TIME` at most.
+fn run(mut cmd: Command, input: &[u8]) -> End {
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -839,7 +943,11 @@ fn check(suite: &str, n: usize) -> Count {
                     else {
                         break;
                     };
-                    let got = spawn(suite, *i, input);
+                    let got = if suite == EXE {
+                        run_exe(suite, *i, input)
+                    } else {
+                        spawn(suite, *i, input)
+                    };
                     if got != *end {
                         bad.lock().unwrap().push((*i, end, got));
                     }
@@ -875,12 +983,24 @@ fn print_case(spec: &str) {
     let module = emit(&cx, &c.lp, Width::W64, "case").unwrap();
     println!("{}", module.print_to_string().to_string());
     println!("the interpreter: {:?}", expect(&c));
+    if suite == EXE {
+        match build_exe(&c, &format!("{suite}-{i}")) {
+            Ok(exe) => println!("the executable: {}", exe.display()),
+            Err(e) => println!("no executable: {e}"),
+        }
+    }
 }
 
 fn main() {
     if let Ok(spec) = env::var(CHILD) {
         child(&spec);
     }
+    // `link` must not pass `LIBRARY_PATH` on to the linker
+    let bad = tmp().join("bad-libs");
+    fs::create_dir_all(&bad).unwrap();
+    fs::write(bad.join("libSystem.tbd"), "not a library\n").unwrap();
+    // Safety: no other thread runs yet.
+    unsafe { env::set_var("LIBRARY_PATH", &bad) };
     if let Ok(spec) = env::var("RT_CASE") {
         return print_case(&spec);
     }
