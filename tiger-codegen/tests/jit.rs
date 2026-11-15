@@ -22,21 +22,21 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
-use inkwell::OptimizationLevel;
 use inkwell::context::Context;
-use inkwell::module::Linkage;
-use inkwell::passes::PassBuilderOptions;
-use inkwell::targets::{
-    CodeModel, InitializationConfig, RelocMode, Target, TargetMachine,
-};
 use tiger_codegen::{FAULT, MAIN, emit, fault_code, fun_symbol};
+use tiger_lib::abi::FAULTS;
 use tiger_opt::compile::{LProg, compile};
-use tiger_opt::ir::{Addr, Arg, Dst, Exp, Fun, PExp, Prog, Stm};
+use tiger_opt::ir::{Fun, Prog, Stm};
 use tiger_opt::lir::{LArg, LDst, Opd};
 use tiger_opt::sem::{Fault, Mode, Width};
 use tiger_testkit::lir::{GraphEnd, read_bytes, run_graph, run_lprog};
 use tiger_testkit::random::*;
-use tiger_testkit::state::{Obj, V, block_addr, layout, literal, read, start};
+use tiger_testkit::state::{Obj, V, block_addr, read, start};
+
+mod support;
+use support::{
+    Blocks, HarnessFn, harness, jit, literal_addrs, literal_fun, out_block,
+};
 
 /// The jumps and calls that the interpreter makes before it stops a case.
 /// The tests leave out a case that does not end in time.
@@ -44,17 +44,6 @@ const FUEL: u64 = 20_000;
 
 /// The variable that tells a child which cases to run.
 const CHILD: &str = "TIGER_JIT";
-
-/// The faults in the order of their codes.
-const FAULTS: [Fault; 7] = [
-    Fault::DivByZero,
-    Fault::Overflow,
-    Fault::Nil,
-    Fault::Bounds,
-    Fault::ChrRange,
-    Fault::SubstringRange,
-    Fault::NegativeSize,
-];
 
 // ===== cases ================================================================
 
@@ -93,45 +82,6 @@ enum End {
 struct Seen {
     end: End,
     blocks: Vec<Vec<u64>>,
-}
-
-/// The harness: a function of temporaries 0 to 3 and pointer temporaries
-/// 0 to 3, which runs `body`. Then it stores the temporaries in the
-/// block that pointer temporary 4 points to, and returns temporary 0.
-fn harness(body: Stm) -> Fun {
-    let out = || PExp::Temp(4);
-    let mut s = body;
-    for k in 0..4 {
-        let int = Arg::Int(Exp::Temp(k));
-        s = seq(s, Stm::Store(Addr::Field(out(), k), int));
-        let ptr = Arg::Ptr(PExp::Temp(k));
-        s = seq(s, Stm::Store(Addr::Field(out(), 4 + k), ptr));
-    }
-    Fun {
-        params: (0..4).map(Dst::Int).chain((0..5).map(Dst::Ptr)).collect(),
-        body: s,
-        result: Arg::Int(Exp::Temp(0)),
-    }
-}
-
-/// A function that returns string literal `k`: the native run uses it to
-/// find the address of the literal.
-fn literal_fun(k: u32) -> Fun {
-    Fun {
-        params: vec![],
-        body: Stm::Nop,
-        result: Arg::Ptr(PExp::Str(k)),
-    }
-}
-
-/// The block for the harness's temporaries: four integers, then four
-/// pointers.
-fn out_block() -> Obj {
-    let words = [V::I(0); 4].into_iter().chain([V::P(0); 4]).collect();
-    Obj {
-        array: false,
-        words,
-    }
 }
 
 /// `s` without its calls of the runtime.
@@ -293,42 +243,11 @@ fn expect(c: &Case) -> Option<Seen> {
 /// The blocks of the native run, which the error handler reads.
 struct Probe {
     case: usize,
-    /// The words of each block, and which of them are pointers.
-    blocks: Vec<(*mut u64, Vec<bool>)>,
-    /// The addresses of the literals.
-    lits: Vec<u64>,
+    blocks: Blocks,
 }
 
 thread_local! {
     static PROBE: RefCell<Option<Probe>> = const { RefCell::new(None) };
-}
-
-impl Probe {
-    /// The words of the blocks now, with each native address changed to
-    /// the address of the same object in the interpreter's state.
-    fn words(&self) -> Vec<Vec<u64>> {
-        let back = |a: u64| {
-            if a == 0 {
-                return 0;
-            }
-            if let Some(k) = self.lits.iter().position(|&l| l == a) {
-                return literal(k as u32);
-            }
-            match self.blocks.iter().position(|(p, _)| *p as u64 == a) {
-                Some(j) => block_addr(j as u64),
-                None => a,
-            }
-        };
-        let block = |(p, ptrs): &(*mut u64, Vec<bool>)| {
-            let word = |(k, ptr): (usize, &bool)| {
-                // Safety: the block lives until the child ends.
-                let w = unsafe { p.add(k).read() };
-                if *ptr { back(w) } else { w }
-            };
-            ptrs.iter().enumerate().map(word).collect()
-        };
-        self.blocks.iter().map(block).collect()
-    }
 }
 
 fn report(case: usize, seen: &Seen) {
@@ -344,53 +263,20 @@ extern "C" fn on_fault(code: i32) -> ! {
         let p = p.borrow();
         let p = p.as_ref().expect("a case is running");
         let end = End::Fault(FAULTS[code as usize]);
-        let blocks = p.words();
+        let blocks = p.blocks.words();
         report(p.case, &Seen { end, blocks });
     });
     std::process::exit(0)
 }
 
-fn host_machine() -> TargetMachine {
-    Target::initialize_native(&InitializationConfig::default()).unwrap();
-    let triple = TargetMachine::get_default_triple();
-    let target = Target::from_triple(&triple).unwrap();
-    let cpu = TargetMachine::get_host_cpu_name().to_string();
-    let features = TargetMachine::get_host_cpu_features().to_string();
-    target
-        .create_target_machine(
-            &triple,
-            &cpu,
-            &features,
-            OptimizationLevel::Default,
-            RelocMode::Default,
-            CodeModel::JITDefault,
-        )
-        .unwrap()
-}
-
-type HarnessFn =
-    unsafe extern "C" fn(i64, i64, i64, i64, u64, u64, u64, u64, u64) -> i64;
-
 /// Run case `i` natively, and report what it does.
 fn native(i: usize, c: &Case) {
     let cx = Context::create();
-    let module = emit(&cx, &c.lp, Width::W64, "case").unwrap();
-    let tm = host_machine();
-    module.set_triple(&tm.get_triple());
-    module.set_data_layout(&tm.get_target_data().get_data_layout());
-    if let Run::Harness { h, lits, .. } = c.run {
-        for k in [h, lits, lits + 1, lits + 2] {
-            let f = module.get_function(&fun_symbol(k)).unwrap();
-            f.set_linkage(Linkage::External);
-        }
-    }
-    if c.opt {
-        let opts = PassBuilderOptions::create();
-        module.run_passes("default<O2>", &tm, opts).unwrap();
-    }
-    let ee = module
-        .create_jit_execution_engine(OptimizationLevel::None)
-        .unwrap();
+    let keep = match c.run {
+        Run::Harness { h, lits, .. } => vec![h, lits, lits + 1, lits + 2],
+        Run::Main => vec![],
+    };
+    let (module, ee) = jit(&cx, &c.lp, &keep, c.opt);
     if let Some(f) = module.get_function(FAULT) {
         ee.add_global_mapping(&f, on_fault as *const () as usize);
     }
@@ -404,8 +290,7 @@ fn native(i: usize, c: &Case) {
     else {
         PROBE.set(Some(Probe {
             case: i,
-            blocks: vec![],
-            lits: vec![],
+            blocks: Blocks::place(&[], vec![], c.m),
         }));
         // Safety: `tiger_main` has this type.
         let main = unsafe { ee.get_function::<unsafe extern "C" fn()>(MAIN) };
@@ -419,70 +304,15 @@ fn native(i: usize, c: &Case) {
             },
         );
     };
-    // the literals: a length word, then the characters
-    let lit = |k: usize| {
-        let name = fun_symbol(lits + k);
-        // Safety: the function returns a `ptr`.
-        let f =
-            unsafe { ee.get_function::<unsafe extern "C" fn() -> u64>(&name) };
-        unsafe { f.unwrap().call() }
-    };
-    let lit_addrs: Vec<u64> = (0..3).map(lit).collect();
-    for (k, &a) in lit_addrs.iter().enumerate() {
-        assert_eq!(a % 8, 0, "literal {k} is aligned to a word");
-        // Safety: `a` is the address of a literal of the module.
-        let len = unsafe { (a as *const u64).read() } as usize;
-        let s =
-            unsafe { std::slice::from_raw_parts((a + 8) as *const u8, len) };
-        assert_eq!(s, LITS[k], "literal {k}");
-    }
-    // the blocks in native memory, which live until the child ends
-    let mut mem: Vec<Vec<u64>> = blocks
-        .iter()
-        .map(|o| {
-            let bytes = layout(o, c.m);
-            let words = bytes.chunks(8);
-            words
-                .map(|w| u64::from_le_bytes(w.try_into().unwrap()))
-                .collect()
-        })
-        .collect();
-    let addrs: Vec<*mut u64> = mem.iter_mut().map(|w| w.as_mut_ptr()).collect();
-    let native = |a: u64| {
-        if a == 0 {
-            0
-        } else if let Some(k) = (0..3).find(|&k| literal(k) == a) {
-            lit_addrs[k as usize]
-        } else {
-            let j = (0..blocks.len()).find(|&j| block_addr(j as u64) == a);
-            addrs[j.expect("an address of the state")] as u64
-        }
-    };
-    let mut probe = Vec::new();
-    for (j, o) in blocks.iter().enumerate() {
-        let header = o.array.then_some(false);
-        let words = o.words.iter().map(|v| matches!(v, V::P(_)));
-        let ptrs: Vec<bool> = header.into_iter().chain(words).collect();
-        for (k, &p) in ptrs.iter().enumerate() {
-            if p {
-                // Safety: word `k` is in block `j`.
-                unsafe { addrs[j].add(k).write(native(mem[j][k])) };
-            }
-        }
-        probe.push((addrs[j], ptrs));
-    }
-    PROBE.set(Some(Probe {
-        case: i,
-        blocks: probe,
-        lits: lit_addrs.clone(),
-    }));
+    let b = Blocks::place(blocks, literal_addrs(&ee, *lits), c.m);
+    let [p, q, s, t] = ptrs.map(|a| b.native(a));
+    let out = b.addr(blocks.len() - 1);
+    PROBE.set(Some(Probe { case: i, blocks: b }));
     // Safety: the harness has this type: four `i64`, then five `ptr`.
     let f = unsafe { ee.get_function::<HarnessFn>(&fun_symbol(*h)) };
     let [a, b, d, e] = *ints;
-    let [p, q, s, t] = ptrs.map(native);
-    let out = addrs[blocks.len() - 1] as u64;
     let r = unsafe { f.unwrap().call(a, b, d, e, p, q, s, t, out) };
-    let words = PROBE.with(|p| p.borrow().as_ref().unwrap().words());
+    let words = PROBE.with(|p| p.borrow().as_ref().unwrap().blocks.words());
     report(
         i,
         &Seen {
@@ -490,7 +320,6 @@ fn native(i: usize, c: &Case) {
             blocks: words,
         },
     );
-    drop(mem);
 }
 
 /// The case that the child runs now, and when it began.

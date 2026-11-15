@@ -16,6 +16,9 @@ Implementation/, written in Rust.
 |                  | LLVM IR, all verified; see its =README.md=            |
 | =tiger-codegen/= | Emitter from that model of LLVM IR to LLVM IR, with   |
 |                  | inkwell; not verified                                 |
+| =tiger-lib/=     | The runtime library: a core verified against the      |
+|                  | runtime's contracts, and the C ABI that compiled code |
+|                  | calls; see its =README.md=                            |
 | =tiger-testkit/= | Support for the tests only: interpreters of the IR    |
 |                  | and of LIR, a runtime, and random programs            |
 | =testcases/=     | Whole Tiger programs with expected input and output;  |

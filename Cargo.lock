@@ -599,6 +599,7 @@ name = "tiger-codegen"
 version = "0.1.0"
 dependencies = [
  "inkwell",
+ "tiger-lib",
  "tiger-opt",
  "tiger-testkit",
 ]
