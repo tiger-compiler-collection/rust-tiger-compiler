@@ -126,6 +126,11 @@ pub struct Entry {
     pub pos: Pos,
 }
 
+/// A construct that ends with an expression, up to that expression (the
+/// grammar's `Trailer`): the function that completes it with the
+/// expression.
+pub type Completion = Box<dyn FnOnce(Box<Expr>) -> Expr>;
+
 /// The expression a parenthesized sequence or a `let` body stands for: a
 /// single expression is itself, and none or several make a `Seq`. Nested
 /// sequences are kept as they are.

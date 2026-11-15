@@ -1,6 +1,6 @@
 use crate::ast::{
-    group_declarations, make_seq, Declaration, Entry, Expr, Field, FuncDec,
-    Opcode, Pos, Symbol, Ty, TypeDec, Var, VarDec,
+    group_declarations, make_seq, Completion, Declaration, Entry, Expr, Field,
+    FuncDec, Opcode, Pos, Symbol, Ty, TypeDec, Var, VarDec,
 };
 use crate::lexer::LexicalError;
 use crate::token::Token;
@@ -217,7 +217,7 @@ FuncDeclaration: FuncDec = {
     <ty:VarTypeNote?> "=" <e:Exp> =>
     FuncDec {
         name: name.to_owned(),
-        params: params,
+        params,
         return_type: ty,
         body: e,
         pos,
@@ -267,7 +267,7 @@ SeqExp: Expr = {
 // `Trailer` is such a construct up to its final expression, returned as the
 // function that completes it; the construct is then open or closed exactly
 // when that final expression is, so each needs one rule here, not two.
-Trailer: Box<dyn FnOnce(Box<Expr>) -> Expr> = {
+Trailer: Completion = {
     <var:Var> <pos:@L> ":=" =>
         Box::new(move |value| Expr::Assign { var, value, pos }),
     <pos:@L> "while" <test:Exp> "do" =>
