@@ -11,14 +11,24 @@ description = "The Tiger runtime library, verified against the runtime's contrac
 crate-type = ["rlib", "staticlib"]
 
 [features]
-# Export C's `main`, which runs the compiled module's `tiger_main`.
+default = ["std"]
+# The host's backend, on Rust's standard library.  Without it the crate is
+# `no_std` (with `alloc`), with the backend for MIPS32 on SPIM.
+std = ["vstd/std", "tiger-opt/std"]
+# Export the program's `main`, which runs the compiled module's
+# `tiger_main`.
 entry = []
 
 [dependencies]
-# Must match the Verus release in nix/flake.nix.
-vstd = "=0.0.0-2026-10-25-0158"
 # Only for the specifications the functions are verified against.
-tiger-opt = { path = "../tiger-opt" }
+tiger-opt = { path = "../tiger-opt", default-features = false }
+
+[dependencies.vstd]
+# Must match the Verus release in nix/flake.nix.
+version = "=0.0.0-2026-10-25-0158"
+# its `std` comes with this crate's
+default-features = false
+features = ["alloc"]
 
 [package.metadata.verus]
 verify = true

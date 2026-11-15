@@ -29,9 +29,14 @@
 //! [`abi`], which turns the objects in native memory into the slices these
 //! functions take, places each new object at the next block as the ABI
 //! lays it out, and reports a `Stop` (`RUNTIME_SPEC.md` §2).
-#[cfg(target_pointer_width = "64")]
+#![cfg_attr(not(feature = "std"), no_std)]
+
+// as `rust_alloc`, since this crate has a module `alloc` of its own
+extern crate alloc as rust_alloc;
+
 pub mod abi;
 pub mod alloc;
 pub mod contract;
 pub mod io;
 pub mod string;
+mod sys;

@@ -10,7 +10,8 @@
 //! reading input flushes the output first, and `sync` flushes it without
 //! an event, for the layer below to call before the program ends.
 use crate::contract::*;
-use std::io::{Read, Write};
+use crate::sys::Console;
+use rust_alloc::vec::Vec;
 #[allow(unused_imports)] // used only in specifications and proofs
 use tiger_opt::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs
@@ -19,9 +20,14 @@ use tiger_opt::sem::*;
 use vstd::prelude::*;
 
 /// Where the output goes and the input comes from.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "SPIM's console has its buffer; a program has one `Io`"
+)]
 enum Backend {
-    /// The process's standard output, buffered, and standard input.
-    Std(std::io::BufWriter<std::io::Stdout>, std::io::Stdin),
+    /// The program's standard output, buffered, and standard input, as the
+    /// platform provides them (`sys`).
+    Console(Console),
     /// Output kept in memory, and a given input: for tests.
     Memory {
         out: Vec<u8>,
@@ -43,15 +49,14 @@ pub struct Io {
 pub uninterp spec fn io_world(io: Io) -> World;
 
 impl Io {
-    /// The process's standard output and input.  The input is whatever it
+    /// The program's standard output and input.  The input is whatever it
     /// will be: the specification does not know it.
     #[verifier::external_body]
     pub fn std() -> (io: Io)
         ensures
             io_world(io).events == Seq::<Event>::empty(),
     {
-        let out = std::io::BufWriter::new(std::io::stdout());
-        Io { backend: Backend::Std(out, std::io::stdin()) }
+        Io { backend: Backend::Console(Console::new()) }
     }
 
     /// Output kept in memory, and the input `input`: for tests.
@@ -73,9 +78,7 @@ impl Io {
             ),
     {
         match &mut self.backend {
-            Backend::Std(out, _) => {
-                let _ = out.write_all(bytes);
-            },
+            Backend::Console(c) => c.write(bytes),
             Backend::Memory { out, .. } => out.extend_from_slice(bytes),
         }
     }
@@ -96,8 +99,8 @@ impl Io {
         ensures
             io_world(*final(self)) == io_world(*old(self)),
     {
-        if let Backend::Std(out, _) = &mut self.backend {
-            let _ = out.flush();
+        if let Backend::Console(c) = &mut self.backend {
+            c.flush();
         }
     }
 
@@ -123,14 +126,7 @@ impl Io {
             }),
     {
         match &mut self.backend {
-            Backend::Std(out, input) => {
-                let _ = out.flush();
-                let mut c = [0u8];
-                match input.read(&mut c) {
-                    Ok(1) => Some(c[0]),
-                    _ => None,
-                }
-            },
+            Backend::Console(c) => c.read(),
             Backend::Memory { input, pos, .. } => {
                 let c = input.get(*pos).copied();
                 if c.is_some() {
@@ -146,7 +142,7 @@ impl Io {
     #[verifier::external_body]
     pub fn output(&self) -> Vec<u8> {
         match &self.backend {
-            Backend::Std(..) => Vec::new(),
+            Backend::Console(..) => Vec::new(),
             Backend::Memory { out, .. } => out.clone(),
         }
     }

@@ -13,6 +13,9 @@ cargo test -p tiger-lib
 cargo build -p tiger-lib --release --features entry
 ```
 
+For MIPS32 on SPIM the runtime is assembly instead; see the backends
+below.
+
 ## The contract
 
 When compiled code calls a runtime function, the contract says what
@@ -83,14 +86,16 @@ contract says (`Stop`).
 
 ## The ABI layer
 
-`abi` is plain Rust for 64-bit hosts, outside the proofs. It exports each
+`abi` is plain Rust, outside the proofs, for both word sizes: a word, and
+a Tiger integer, is an `abi::Int`, `i64` on a 64-bit host and `i32` on
+MIPS32. It exports each
 function as `tiger_lib_<function>` with `extern "C"`, and the error
 handler `tiger_lib_fault(i32)`, whose code is the position of the fault in
 the declaration of `Fault` (`abi::FAULTS`). Each export reads its
 arguments from native memory, calls the verified function, and then
 places the new object and keeps the room left, or ends the program.
 
-- Objects are word-aligned. A string is its length as an `i64`, then its
+- Objects are word-aligned. A string is its length as an `Int`, then its
   characters; a null pointer reads as the empty string. A record is a word
   for each field, and at least one. An array is its length, then its
   elements.
@@ -99,18 +104,63 @@ places the new object and keeps the room left, or ends the program.
   padding after a string's characters, which is shorter than the length
   word, so the arena never fills up before the room runs out. The arena
   does not move while the program runs.
-- The state (`Io`, the room, the arena) belongs to the thread that starts
-  it: `start(cap, io)` and `finish()`, or `run(cap, main)`, which runs a
-  compiled main on standard output and input and exits with code 0.
+- The state (`Io`, the room, the arena) is in the backend's slot, one
+  for each thread on a host: `start(cap, io)` and `finish()`, or
+  `run(cap, main)`, which runs a compiled main on standard output and
+  input and exits with code 0.
 - A fault or no room flushes standard output, writes `tiger: <message>`
   to standard error, and exits with code 1. `exit(i)` flushes and exits
   with code `i as i32`. An internal error, such as a call with no runtime
-  running, aborts.
-- With the feature `entry`, the crate also exports C's `main`, which runs
+  running, aborts. The messages are built without `core::fmt`, which
+  would make the runtime on SPIM much larger.
+- With the feature `entry`, the crate also exports the program's `main`
+  (C's, or the one that SPIM's start-up code calls), which runs
   `tiger_main` with the cap `tiger_heap_cap`, both from the compiled
   module. It is a feature so that Rust programs that link the crate keep
   their own `main`. The crate builds as an rlib and a staticlib; on macOS
   a program links the archive with `-lSystem -lc -lm`.
+
+## Backends
+
+What `abi` needs from the platform is in `sys`, a backend for each, both
+trusted: the console (standard output, buffered, and input), standard
+error, the end of the process, memory for the arena, and the slot of the
+running program's runtime.
+
+- `sys/host.rs`, with the feature `std` (the default): Rust's standard
+  library, on a 64-bit host. Each thread has its slot.
+- `sys/spim.rs`, without it: the crate is then `no_std` with `alloc`, and
+  so is `tiger-opt`, which it uses for `Width` and `Fault`. SPIM's system
+  calls are in `spim/sys.s`, as `sysspim.s` is for the C runtime: `write`
+  (15), `read` (14, whose 0 marks the end of the input, which
+  `read_char` cannot tell from a newline), `sbrk` (9) and `exit2` (17),
+  with the C library's `memcpy`, `memmove` and `memset`. The program has
+  one thread, so the slot is a global. The arena comes from `sbrk`; the
+  verified functions' temporary vectors come from a bump heap that frees
+  its last block.
+
+The runtime for SPIM is LLVM's assembly of the whole crate, with what it
+uses of `core` and `alloc`, in one module by fat LTO. MIPS has no prebuilt
+standard library in Rust (tier 3), so the build makes `core` and `alloc`
+too, which needs `RUSTC_BOOTSTRAP=1`; it is the only place that does. The
+CPU is the first MIPS32: SPIM crashes on MIPS32 R2's `ins`.
+
+```sh
+RUSTC_BOOTSTRAP=1 \
+RUSTFLAGS="-C target-cpu=mips32 -C target-feature=-mips32r2" \
+CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+cargo rustc -p tiger-lib --release --target mipsel-unknown-none \
+    --no-default-features --features entry -Z build-std=core,alloc \
+    --crate-type staticlib --target-dir target/spim -- --emit=asm
+# the assembly: target/spim/mipsel-unknown-none/release/deps/tiger_lib-*.s
+```
+
+`tiger_codegen::spim::join` joins it, `spim/sys.s` and a compiled program
+into the one file that SPIM loads (SPIM has no linker), and SPIM runs it
+with `spim -quiet -delayed_branches -file <file>`. SPIM's data segment is
+1 MiB unless `-ldata` says more, and the runtime reserves twice the cap:
+when it cannot, SPIM ends the program itself, with its own message and
+code 0.
 
 ## Tests
 
@@ -142,6 +192,16 @@ most padding, `run`, and internal errors.
 Mutation checks of `abi`: 19 of 20 mutations make a test fail. The one
 that does not is `run` without `finish`: when the process exits, the
 thread's destructors drop the runtime, which flushes the output anyway.
+
+The runtime on SPIM is checked by the suite `spim` of `tiger-codegen`'s
+`tests/runtime.rs`, which runs random programs with 32-bit words on SPIM
+and compares them with the interpreter of LIR. Mutations of the backend,
+of `sys.s` and of the joining: the end of the input read as a newline,
+`exit2` replaced by `exit`, a `memcpy` one byte short, errors on standard
+output, `$1` left as it is, and an 8-byte word each make the suite fail
+(the last at compile time). A heap that frees any block, not only the
+last, does not: no two temporary vectors of the runtime are alive at
+once.
 
 Mutation checks:
 

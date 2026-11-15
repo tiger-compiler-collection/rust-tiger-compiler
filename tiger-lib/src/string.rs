@@ -10,6 +10,8 @@
 //! wider integers, so `substring(s, i, n)` with `i + n` beyond `i64` is a
 //! fault, not an overflow.
 use crate::contract::*;
+use rust_alloc::vec;
+use rust_alloc::vec::Vec;
 #[allow(unused_imports)] // used only in specifications and proofs
 use tiger_opt::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs
