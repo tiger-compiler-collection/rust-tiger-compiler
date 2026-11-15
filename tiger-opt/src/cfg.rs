@@ -2091,7 +2091,7 @@ pub fn nblocks_of(s: &Stm) -> (r: Option<u32>)
 }
 
 /// `next`, then `brk`.
-fn push_front(next: Label, brk: &Vec<Label>) -> (r: Vec<Label>)
+fn push_front(next: Label, brk: &[Label]) -> (r: Vec<Label>)
     ensures
         r@ == seq![next] + brk@,
 {
@@ -2105,7 +2105,7 @@ fn push_front(next: Label, brk: &Vec<Label>) -> (r: Vec<Label>)
         decreases brk@.len() - i,
     {
         r.push(brk[i]);
-        i = i + 1;
+        i += 1;
         proof {
             assert(r@ =~= seq![next] + brk@.subrange(0, i as int));
         }
@@ -2298,7 +2298,7 @@ fn compile_if(
 fn compile_while(
     s: &Stm,
     next: Label,
-    brk: &Vec<Label>,
+    brk: &[Label],
     base: Reg,
     mode: Mode,
     bs: &mut Vec<BasicBlock>,
@@ -2339,7 +2339,7 @@ fn compile_while(
 #[allow(unused_variables)] // `base` and `mode` appear only in the contract
 fn compile_break(
     s: &Stm,
-    brk: &Vec<Label>,
+    brk: &[Label],
     base: Reg,
     mode: Mode,
     bs: &mut Vec<BasicBlock>,
@@ -2509,7 +2509,7 @@ pub fn compile_fun(fun: &Fun, mode: Mode) -> (r: Option<LFun>)
 }
 
 /// Compile the functions `fs`, in order; `None` if one does not compile.
-pub fn compile_funs(fs: &Vec<Fun>, mode: Mode) -> (r: Option<Vec<LFun>>)
+pub fn compile_funs(fs: &[Fun], mode: Mode) -> (r: Option<Vec<LFun>>)
     ensures
         r matches Some(lfs) ==> funs_cfg_ok(fs@, lfs@, mode),
 {
@@ -2523,10 +2523,7 @@ pub fn compile_funs(fs: &Vec<Fun>, mode: Mode) -> (r: Option<Vec<LFun>>)
                 0 <= j < i ==> #[trigger] fun_cfg_ok(fs@[j], lfs@[j], mode),
         decreases fs.len() - i,
     {
-        let lf = match compile_fun(&fs[i], mode) {
-            Some(lf) => lf,
-            None => return None,
-        };
+        let lf = compile_fun(&fs[i], mode)?;
         lfs.push(lf);
         i += 1;
     }

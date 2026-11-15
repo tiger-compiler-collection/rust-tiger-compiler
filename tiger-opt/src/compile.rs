@@ -230,7 +230,7 @@ pub open spec fn compiled_from(p: Prog, lp: LProg, mode: Mode) -> bool {
 /// The compiler from the IR on: the optimiser with `passes` (none, to keep
 /// the program as it is), then code generation.  `None` if the optimised
 /// program does not compile (see `compile_prog`).
-pub fn compile(passes: &Vec<Pass>, p: Prog, mode: Mode) -> (r: Option<
+pub fn compile(passes: &[Pass], p: Prog, mode: Mode) -> (r: Option<
     LProg,
 >)
     ensures

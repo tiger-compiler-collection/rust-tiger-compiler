@@ -89,7 +89,7 @@ fn a_module_has_the_symbols_and_the_layout_of_the_abi() {
         width,
         overflow: Overflow::Trap,
     };
-    let lp = compile(&vec![], small(), trap(Width::W64)).unwrap();
+    let lp = compile(&[], small(), trap(Width::W64)).unwrap();
     let t = text(&lp, Width::W64);
     // a literal: its length in a word, then its characters, aligned to a
     // word; not `unnamed_addr`, so that LLVM does not merge equal ones
@@ -109,7 +109,7 @@ fn a_module_has_the_symbols_and_the_layout_of_the_abi() {
     assert!(t.contains(&attrs), "{t}");
     assert!(t.contains("call void @tiger_lib_fault(i32 0)"), "{t}");
 
-    let lp = compile(&vec![], small(), trap(Width::W32)).unwrap();
+    let lp = compile(&[], small(), trap(Width::W32)).unwrap();
     let t = text(&lp, Width::W32);
     let lit = "@str.0 = private constant { i32, [2 x i8] } \
                { i32 2, [2 x i8] c\"ab\" }, align 4";
@@ -168,7 +168,7 @@ fn a_module_for_the_host_has_its_triple_its_layout_and_a_heap_cap() {
         width: w,
         overflow: Overflow::Trap,
     };
-    let lp = compile(&vec![], small(), trap).unwrap();
+    let lp = compile(&[], small(), trap).unwrap();
     let cx = Context::create();
     let module = emit(&cx, &lp, w, "t").unwrap();
     let tm = t.machine().unwrap();

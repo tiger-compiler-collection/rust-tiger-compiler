@@ -775,6 +775,7 @@ proof fn lemma_unrolled_keeps_shapes(c: Exp, b: Stm)
     }
 }
 
+#[allow(clippy::only_used_in_recursion)] // `mode` is for the specs
 pub fn unroll_stm(s: Stm, max_body: u64, mode: Ghost<Mode>) -> (r: Stm)
     ensures
         sim(s, r, mode@),

@@ -51,7 +51,7 @@ pub fn check_prog(p: &Prog) -> (r: bool)
             }
             return false;
         }
-        i = i + 1;
+        i += 1;
     }
     true
 }

@@ -152,10 +152,10 @@ fn read_loc(env: &Env, Loc(b, i): Loc) -> Option<Val> {
 }
 
 fn write_loc(env: &mut Env, Loc(b, i): Loc, v: Val) {
-    if let Some(Obj::Words(ws)) = env.blocks.get_mut(&b) {
-        if let Some(slot) = ws.get_mut(i) {
-            *slot = v;
-        }
+    if let Some(Obj::Words(ws)) = env.blocks.get_mut(&b)
+        && let Some(slot) = ws.get_mut(i)
+    {
+        *slot = v;
     }
 }
 
@@ -610,7 +610,7 @@ fn block(ss: Vec<Stm>) -> Stm {
 
 fn simplify(e: Exp, mode: Mode) -> String {
     // through `optimize`, as a `Move` to temporary 0
-    let r = optimize(&vec![Pass::Simplify], mv(0, e), mode);
+    let r = optimize(&[Pass::Simplify], mv(0, e), mode);
     match r {
         Stm::Move(_, e) => format!("{e:?}"),
         other => panic!("unexpected {other:?}"),
@@ -673,9 +673,9 @@ fn literals_are_truncated_to_the_target_width() {
     );
     // so `if 2^32` is not folded to its then-branch on a 32-bit target
     let prog = || if_(c(1 << 32), mv(0, c(1)), mv(0, c(2)));
-    let out = optimize(&vec![Pass::FoldBranches], prog(), WRAP32);
+    let out = optimize(&[Pass::FoldBranches], prog(), WRAP32);
     assert_eq!(format!("{out:?}"), format!("{:?}", prog()));
-    let out = optimize(&vec![Pass::FoldBranches], prog(), WRAP64);
+    let out = optimize(&[Pass::FoldBranches], prog(), WRAP64);
     assert_eq!(format!("{out:?}"), format!("{:?}", mv(0, c(1))));
 }
 
@@ -748,13 +748,13 @@ fn unrolling_bounds_growth() {
     let lp = while_(bin(Lt, t(0), c(10)), body);
     let prog = seq(mv(0, c(0)), lp);
     let n = size(&prog);
-    let out = optimize(&vec![Pass::Unroll { max_body: 100 }], prog, WRAP64);
+    let out = optimize(&[Pass::Unroll { max_body: 100 }], prog, WRAP64);
     assert!(size(&out) <= 2 * n);
     // too big a body: left alone
     let body = seq(mv(1, bin(Add, t(1), t(0))), mv(0, bin(Add, t(0), c(1))));
     let lp = while_(bin(Lt, t(0), c(10)), body);
     let n = size(&lp);
-    let out = optimize(&vec![Pass::Unroll { max_body: 3 }], lp, WRAP64);
+    let out = optimize(&[Pass::Unroll { max_body: 3 }], lp, WRAP64);
     assert_eq!(size(&out), n);
 }
 
@@ -795,8 +795,7 @@ fn break_leaves_the_given_number_of_loops() {
         );
         // a `break` in either copy of an unrolled body leaves the same loops
         for max_body in [0, 100] {
-            let out =
-                optimize(&vec![Pass::Unroll { max_body }], prog(n), WRAP64);
+            let out = optimize(&[Pass::Unroll { max_body }], prog(n), WRAP64);
             assert_eq!(
                 exec(&out, Env::default(), 64, WRAP64),
                 Outcome::Done(end(i))
@@ -1297,7 +1296,7 @@ fn optimize_prog_optimises_every_function() {
         funs: vec![f, fact()],
         main,
     };
-    let opt = optimize_prog(&vec![Pass::Simplify], prog, WRAP64);
+    let opt = optimize_prog(&[Pass::Simplify], prog, WRAP64);
     assert_eq!(
         format!("{:?}", opt.funs[0].body),
         format!("{:?}", mv(1, t(0)))
@@ -1345,7 +1344,7 @@ fn events_and_exit_are_observable() {
     // unrolling keeps every flush, in order
     let step = seq(flush(), mv(0, bin(Add, t(0), c(1))));
     let lp = || seq(mv(0, c(0)), while_(bin(Lt, t(0), c(3)), copy_stm(&step)));
-    let out = optimize(&vec![Pass::Unroll { max_body: 100 }], lp(), WRAP64);
+    let out = optimize(&[Pass::Unroll { max_body: 100 }], lp(), WRAP64);
     let got = exec(&out, Env::default(), 8, WRAP64);
     assert_eq!(events(&got), &flushes(3).events[..]);
     assert_eq!(

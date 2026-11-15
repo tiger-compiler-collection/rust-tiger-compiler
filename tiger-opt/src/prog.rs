@@ -539,7 +539,7 @@ proof fn lemma_optimized_wf(p: Prog, q: Prog)
     }
 }
 
-fn copy_params(v: &Vec<Dst>) -> (r: Vec<Dst>)
+fn copy_params(v: &[Dst]) -> (r: Vec<Dst>)
     ensures
         r@ == v@,
 {
@@ -552,7 +552,7 @@ fn copy_params(v: &Vec<Dst>) -> (r: Vec<Dst>)
         decreases v.len() - i,
     {
         r.push(v[i]);
-        i = i + 1;
+        i += 1;
         proof {
             assert(r@ =~= v@.subrange(0, i as int));
         }
@@ -566,7 +566,7 @@ fn copy_params(v: &Vec<Dst>) -> (r: Vec<Dst>)
 /// Run `passes` on the main statement and on every function body, and
 /// simplify every function's result.  The string literals stay as they
 /// are, so the optimised program starts in the same state.
-pub fn optimize_prog(passes: &Vec<Pass>, p: Prog, mode: Mode) -> (q: Prog)
+pub fn optimize_prog(passes: &[Pass], p: Prog, mode: Mode) -> (q: Prog)
     ensures
         prog_equiv(p, q, mode),
         wf_prog(p) ==> wf_prog(q),
@@ -676,7 +676,7 @@ pub fn optimize_prog(passes: &Vec<Pass>, p: Prog, mode: Mode) -> (q: Prog)
                 }
             }
         }
-        i = i + 1;
+        i += 1;
     }
     let main = optimize(passes, old_main, mode);
     let q = Prog { strs: lits, funs, main };

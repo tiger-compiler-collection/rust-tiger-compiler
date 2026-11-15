@@ -46,7 +46,7 @@ pub fn ord(s: &[u8]) -> (r: i64)
                 room,
             ),
 {
-    let r = if s.len() == 0 {
+    let r = if s.is_empty() {
         -1
     } else {
         s[0] as i64
@@ -79,15 +79,14 @@ pub fn chr(i: i64, room: u64, w: Width) -> (r: Result<(Vec<u8>, u64), Stop>)
     proof {
         reveal(rt_call);
     }
-    if i < 0 || i > 255 {
+    if !(0..=255).contains(&i) {
         return Err(Stop::Fault(Fault::ChrRange));
     }
     let need = string_bytes(1, w);
     if need > room as u128 {
         return Err(Stop::OutOfMemory);
     }
-    let mut s = Vec::new();
-    s.push(i as u8);
+    let s = vec![i as u8];
     proof {
         assert(s@ =~= seq![i as u8]);
     }

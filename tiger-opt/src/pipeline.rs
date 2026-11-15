@@ -112,7 +112,7 @@ pub open spec fn prefix_ok(
 
 /// Run `passes` in order.  `trace[0]` is the input and `trace[i + 1]` the
 /// program after `passes[i]`.
-pub fn run_pipeline(passes: &Vec<Pass>, s: Stm, mode: Mode) -> (trace: Vec<Stm>)
+pub fn run_pipeline(passes: &[Pass], s: Stm, mode: Mode) -> (trace: Vec<Stm>)
     ensures
         trace.len() == passes.len() + 1,
         trace[0] == s,
@@ -199,13 +199,13 @@ pub fn run_pipeline(passes: &Vec<Pass>, s: Stm, mode: Mode) -> (trace: Vec<Stm>)
             }
         }
         cur = next;
-        i = i + 1;
+        i += 1;
     }
     trace
 }
 
 /// Run `passes` and return only the final program.
-pub fn optimize(passes: &Vec<Pass>, s: Stm, mode: Mode) -> (r: Stm)
+pub fn optimize(passes: &[Pass], s: Stm, mode: Mode) -> (r: Stm)
     ensures
         equiv(s, r, mode),
         keeps_wf(s, r),

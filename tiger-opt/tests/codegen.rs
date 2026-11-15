@@ -456,15 +456,19 @@ fn empty_records_are_distinct_and_take_a_word() {
         let mut ir = State::default();
         assert_eq!(exec(&prog, &mut ir, m), Ok(()));
         // enough room for both: a word each
-        let mut st = State::default();
-        st.room = 2 * word_size(m) as u64;
+        let mut st = State {
+            room: 2 * word_size(m) as u64,
+            ..State::default()
+        };
         assert_eq!(run_llvm(&block.instrs, &mut st, m), Ok(()), "{m:?}");
         assert_eq!((read(&st, 0, m), read(&st, 1, m)), (0, 0), "{m:?}");
         assert_ne!(read_ptr(&st, 0), read_ptr(&st, 1));
         assert!(same_heap(&ir, &st, m), "{m:?}");
         // room for one only
-        let mut st = State::default();
-        st.room = 2 * word_size(m) as u64 - 1;
+        let mut st = State {
+            room: 2 * word_size(m) as u64 - 1,
+            ..State::default()
+        };
         let got = run_llvm(&block.instrs, &mut st, m);
         assert_eq!(got, Err(LlvmEnd::OutOfMemory), "{m:?}");
     }
@@ -484,7 +488,7 @@ fn same_stop(ir: &Result<(), Stop>, ll: &Result<(), LlvmEnd>) -> bool {
 
 #[test]
 fn random_calls_match_the_ir() {
-    let mut r = Rng(0xca1_1ed_5eed_0001);
+    let mut r = Rng(0xca_11ed_5eed_0001);
     let cert = str_cert();
     let mut seen: HashMap<String, u32> = HashMap::new();
     for _ in 0..3000 {
@@ -815,7 +819,7 @@ fn random_graphs_match_the_ir() {
 
 /// The graphs of the functions `fs` and of `main`.
 fn compile_prog(
-    fs: &Vec<Fun>,
+    fs: &[Fun],
     main: &Stm,
     m: Mode,
 ) -> (Vec<LFun>, Vec<BasicBlock>) {
@@ -1210,7 +1214,7 @@ fn source_with(
 /// round.
 #[test]
 fn random_programs_match_the_source() {
-    let mut r = Rng(0x50_0a_ce_5eed_0001);
+    let mut r = Rng(0x50_0ace_5eed_0001);
     let (mut ended, mut timeouts, mut changed) = (0, 0, 0);
     for _ in 0..600 {
         let m = MODES[r.below(4) as usize];
@@ -1222,7 +1226,7 @@ fn random_programs_match_the_source() {
         assert!(check_shapes(&p, &cert), "{p:?}");
         let passes = gen_passes(&mut r);
         let lp = compile(&passes, copy, m).expect("compiles");
-        let lp0 = compile(&vec![], plain, m).expect("compiles");
+        let lp0 = compile(&[], plain, m).expect("compiles");
         changed += (nblocks(&lp) != nblocks(&lp0)) as u32;
         let base = lp.main.base;
         let agree = |a: &State, b: &State| {

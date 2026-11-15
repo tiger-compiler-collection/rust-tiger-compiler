@@ -92,8 +92,10 @@ fn fits_wide(v: i128, w: Width) -> (r: bool)
         r == in_range(v as int, w),
 {
     match w {
-        Width::W32 => -0x8000_0000 <= v && v <= 0x7fff_ffff,
-        Width::W64 => -0x8000_0000_0000_0000 <= v && v <= 0x7fff_ffff_ffff_ffff,
+        Width::W32 => (-0x8000_0000..=0x7fff_ffff).contains(&v),
+        Width::W64 => {
+            (-0x8000_0000_0000_0000..=0x7fff_ffff_ffff_ffff).contains(&v)
+        },
     }
 }
 
@@ -154,6 +156,7 @@ proof fn lemma_fold(op: BinOp, x: i64, y: i64, v: i64, mode: Mode)
     lemma_wrap_id(v as int, mode.width);
 }
 
+#[allow(clippy::collapsible_if)] // Verus has no `let` in conditions
 pub fn rule_fold(op: BinOp, a: &Exp, b: &Exp, mode: Mode) -> (r: Option<Exp>)
     ensures
         rule_ok(op, *a, *b, r, mode),
@@ -410,6 +413,7 @@ proof fn lemma_reassoc(x: Exp, c1: i64, c2: i64, c: i64, mode: Mode)
     }
 }
 
+#[allow(clippy::collapsible_if)] // Verus has no `let` in conditions
 pub fn rule_reassoc(op: BinOp, a: &Exp, b: &Exp, mode: Mode) -> (r: Option<Exp>)
     ensures
         rule_ok(op, *a, *b, r, mode),

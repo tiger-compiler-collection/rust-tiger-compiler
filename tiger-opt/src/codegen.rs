@@ -2823,7 +2823,7 @@ pub open spec fn lparams(ps: Seq<Dst>) -> Seq<LDst> {
     ps.map_values(|d: Dst| lparam(d))
 }
 
-pub fn lparams_of(ps: &Vec<Dst>) -> (r: Vec<LDst>)
+pub fn lparams_of(ps: &[Dst]) -> (r: Vec<LDst>)
     ensures
         r@ == lparams(ps@),
 {
@@ -2855,7 +2855,7 @@ pub open spec fn params_below(ps: Seq<Dst>, n: Reg) -> bool {
 }
 
 /// A register bound for the parameters' temporaries.
-pub fn params_bound(ps: &Vec<Dst>) -> (r: Option<Reg>)
+pub fn params_bound(ps: &[Dst]) -> (r: Option<Reg>)
     ensures
         r matches Some(n) ==> params_below(ps@, n),
 {
@@ -3680,8 +3680,7 @@ fn compile_record(x: Temp, a: &Args, base: Reg, mode: Mode) -> (r: Option<
         return None;
     }
     let ghost (ia, os) = (ca.instrs@, ca.opds@);
-    let mut nv: Vec<LArg> = Vec::new();
-    nv.push(LArg::Int(Opd::Imm(n as i64)));
+    let nv: Vec<LArg> = vec![LArg::Int(Opd::Imm(n as i64))];
     proof {
         assert(nv@ =~= seq![LArg::Int(Opd::Imm(os.len() as i64))]);
         lemma_record_code(x, *a, ia, ca.opds, nv, p, base, mode);

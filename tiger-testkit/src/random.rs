@@ -587,7 +587,11 @@ pub fn gen_fprog(r: &mut Rng) -> (Prog, Cert) {
     let tys = |k: u32| FunTys {
         params: vec![Ty::Int, Ty::Int, Ty::Str],
         ptrs: vec![Ty::Str; 4],
-        result: if k % 2 == 0 { Ty::Int } else { Ty::Str },
+        result: if k.is_multiple_of(2) {
+            Ty::Int
+        } else {
+            Ty::Str
+        },
     };
     let cert = Cert {
         shapes: vec![],

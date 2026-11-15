@@ -441,17 +441,17 @@ pub fn binop_eq(a: BinOp, b: BinOp) -> (r: bool)
     ensures
         r == (a == b),
 {
-    match (a, b) {
-        (BinOp::Add, BinOp::Add) => true,
-        (BinOp::Sub, BinOp::Sub) => true,
-        (BinOp::Mul, BinOp::Mul) => true,
-        (BinOp::Div, BinOp::Div) => true,
-        (BinOp::Lt, BinOp::Lt) => true,
-        (BinOp::Le, BinOp::Le) => true,
-        (BinOp::Eq, BinOp::Eq) => true,
-        (BinOp::Ne, BinOp::Ne) => true,
-        _ => false,
-    }
+    matches!(
+        (a, b),
+        (BinOp::Add, BinOp::Add)
+            | (BinOp::Sub, BinOp::Sub)
+            | (BinOp::Mul, BinOp::Mul)
+            | (BinOp::Div, BinOp::Div)
+            | (BinOp::Lt, BinOp::Lt)
+            | (BinOp::Le, BinOp::Le)
+            | (BinOp::Eq, BinOp::Eq)
+            | (BinOp::Ne, BinOp::Ne)
+    )
 }
 
 /// Structural equality, as far as the simplifier needs it: expressions
@@ -544,10 +544,9 @@ pub fn copy_args(a: &Args) -> (r: Args)
 pub fn args_of(v: Vec<Arg>) -> Args {
     let mut v = v;
     let mut r = Args::Nil;
-    while v.len() > 0
+    while let Some(x) = v.pop()
         decreases v.len(),
     {
-        let x = v.pop().unwrap();
         r = Args::Cons(x, Box::new(r));
     }
     r
@@ -650,10 +649,7 @@ pub fn sort_eq(a: Sort, b: Sort) -> (r: bool)
     ensures
         r == (a == b),
 {
-    match (a, b) {
-        (Sort::Int, Sort::Int) | (Sort::Ptr, Sort::Ptr) => true,
-        _ => false,
-    }
+    matches!((a, b), (Sort::Int, Sort::Int) | (Sort::Ptr, Sort::Ptr))
 }
 
 pub fn arg_sort_of(a: &Arg) -> (r: Sort)
@@ -743,7 +739,7 @@ pub fn rt_result_of(f: Rt) -> (r: Option<Sort>)
     }
 }
 
-pub fn param_sorts_of(ps: &Vec<Dst>) -> (r: Vec<Sort>)
+pub fn param_sorts_of(ps: &[Dst]) -> (r: Vec<Sort>)
     ensures
         r@ == param_sorts(ps@),
 {
@@ -761,7 +757,7 @@ pub fn param_sorts_of(ps: &Vec<Dst>) -> (r: Vec<Sort>)
                 ps@.subrange(0, i as int),
             ).push(dst_sort(ps@[i as int])));
         }
-        i = i + 1;
+        i += 1;
     }
     proof {
         assert(ps@.subrange(0, ps@.len() as int) =~= ps@);

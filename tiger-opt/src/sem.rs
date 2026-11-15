@@ -1151,7 +1151,7 @@ pub fn fits(c: i64, w: Width) -> (r: bool)
         r == in_range(c as int, w),
 {
     match w {
-        Width::W32 => -0x8000_0000 <= c && c <= 0x7fff_ffff,
+        Width::W32 => (-0x8000_0000..=0x7fff_ffff).contains(&c),
         Width::W64 => true,
     }
 }

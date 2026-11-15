@@ -362,20 +362,14 @@ fn is_ptr_of(t: Ty) -> (r: bool)
     ensures
         r == is_ptr(t),
 {
-    match t {
-        Ty::Int => false,
-        _ => true,
-    }
+    !matches!(t, Ty::Int)
 }
 
 fn is_nil(p: &PExp) -> (r: bool)
     ensures
         r == (*p == PExp::Nil),
 {
-    match p {
-        PExp::Nil => true,
-        _ => false,
-    }
+    matches!(p, PExp::Nil)
 }
 
 /// `t` is a record or array type.
@@ -444,7 +438,7 @@ fn elem_ty_of(c: &Cert, t: Ty) -> (r: Option<Ty>)
     }
 }
 
-fn ptr_ty_of(g: &Vec<Ty>, x: Temp) -> (r: Option<Ty>)
+fn ptr_ty_of(g: &[Ty], x: Temp) -> (r: Option<Ty>)
     ensures
         r == ptr_ty(g@, x),
 {
@@ -478,6 +472,7 @@ pub fn check_exp(e: &Exp, c: &Cert, n: usize, g: &Vec<Ty>) -> (r: bool)
     }
 }
 
+#[allow(clippy::manual_filter)] // vstd has no spec of `Option::filter`
 pub fn pty_of(p: &PExp, c: &Cert, n: usize, g: &Vec<Ty>) -> (r: Option<Ty>)
     ensures
         r == pty(*p, *c, n as nat, g@),
@@ -611,7 +606,7 @@ fn args_have_all(
     args_have_of(a, ts, 0, c, n, g)
 }
 
-fn dst_ty_of(d: Dst, g: &Vec<Ty>) -> (r: Option<Ty>)
+fn dst_ty_of(d: Dst, g: &[Ty]) -> (r: Option<Ty>)
     ensures
         r == dst_ty(d, g@),
 {
@@ -621,7 +616,7 @@ fn dst_ty_of(d: Dst, g: &Vec<Ty>) -> (r: Option<Ty>)
     }
 }
 
-fn dst_has_of(d: Option<Dst>, r: Option<Ty>, g: &Vec<Ty>) -> (b: bool)
+fn dst_has_of(d: Option<Dst>, r: Option<Ty>, g: &[Ty]) -> (b: bool)
     ensures
         b == dst_has(d, r, g@),
 {
@@ -665,7 +660,7 @@ fn rt_tys_of(f: Rt) -> (r: Vec<Ty>)
                 ss@.subrange(0, i as int),
             ).push(str_ty(ss@[i as int])));
         }
-        i = i + 1;
+        i += 1;
     }
     proof {
         assert(ss@.subrange(0, ss@.len() as int) =~= ss@);
@@ -677,10 +672,7 @@ fn rt_res_ty_of(f: Rt) -> (r: Option<Ty>)
     ensures
         r == rt_res_ty(f),
 {
-    match rt_result_of(f) {
-        Some(s) => Some(str_ty_of(s)),
-        None => None,
-    }
+    rt_result_of(f).map(str_ty_of)
 }
 
 fn check_alloc(
@@ -721,9 +713,7 @@ fn check_alloc(
                 return false;
             }
             // a length, and an initial value
-            let mut ts: Vec<Ty> = Vec::new();
-            ts.push(Ty::Int);
-            ts.push(e);
+            let ts: Vec<Ty> = vec![Ty::Int, e];
             proof {
                 assert(ts@ =~= seq![Ty::Int, e]);
             }
@@ -818,7 +808,7 @@ fn check_fun(fun: &Fun, ft: &FunTys, c: &Cert, n: usize) -> (r: bool)
             }
             return false;
         }
-        i = i + 1;
+        i += 1;
     }
     check_stm(&fun.body, c, n, g) && check_arg(&fun.result, ft.result, c, n, g)
 }
@@ -856,7 +846,7 @@ pub fn check_shapes(p: &Prog, c: &Cert) -> (r: bool)
             }
             return false;
         }
-        k = k + 1;
+        k += 1;
     }
     true
 }
