@@ -5,9 +5,18 @@ authors = ["Pusen Yi"]
 edition = "2024"
 description = "Verus-verified optimisation rule engine for the Tiger Tree IR"
 
-[dependencies]
+[features]
+default = ["std"]
+# Without it the crate is `no_std` (with `alloc`): for the runtime library
+# of targets with no standard library, such as SPIM.
+std = ["vstd/std"]
+
+[dependencies.vstd]
 # Must match the Verus release in nix/flake.nix.
-vstd = "=0.0.0-2026-10-25-0158"
+version = "=0.0.0-2026-10-25-0158"
+# its `std` comes with this crate's
+default-features = false
+features = ["alloc"]
 
 [dev-dependencies]
 # The interpreters and the random programs of the executable tests.

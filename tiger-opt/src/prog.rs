@@ -14,6 +14,7 @@ use crate::shape::*;
 use crate::simplify::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::wf::*;
+use alloc::vec::Vec;
 use vstd::prelude::*;
 
 verus! {

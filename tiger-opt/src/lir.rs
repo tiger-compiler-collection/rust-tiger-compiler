@@ -10,6 +10,7 @@ use crate::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::prog::*;
 use crate::sem::*;
+use alloc::vec::Vec;
 use vstd::prelude::*;
 
 verus! {

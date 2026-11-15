@@ -5,6 +5,8 @@
 //! and a call is a statement.  Integers (`Exp`) and pointers (`PExp`) are two
 //! sorts, and there is no pointer arithmetic.
 
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 use vstd::prelude::*;
 
 verus! {

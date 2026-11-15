@@ -55,6 +55,7 @@ use crate::ir::*;
 use crate::refine::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::sem::*;
+use alloc::boxed::Box;
 use vstd::prelude::*;
 
 verus! {

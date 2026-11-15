@@ -18,6 +18,7 @@ use crate::sem::*;
 use crate::shape::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::shape_sound::*;
+use alloc::vec::Vec;
 use vstd::prelude::*;
 
 verus! {

@@ -8,6 +8,8 @@
 use crate::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::sem::*;
+#[allow(unused_imports)] // used only in specifications and proofs
+use alloc::boxed::Box;
 use vstd::prelude::*;
 
 verus! {

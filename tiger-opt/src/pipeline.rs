@@ -12,6 +12,7 @@ use crate::simplify::*;
 use crate::unroll::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::wf::*;
+use alloc::vec::Vec;
 use vstd::prelude::*;
 
 verus! {

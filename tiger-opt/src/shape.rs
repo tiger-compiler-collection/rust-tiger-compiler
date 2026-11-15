@@ -5,6 +5,10 @@
 //! of `README.md` gives the rules.
 
 use crate::ir::*;
+#[allow(unused_imports)] // used only in specifications and proofs
+use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
 use vstd::prelude::*;
 
 verus! {

@@ -16,6 +16,10 @@ use crate::shape::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::shape_sound::*;
 #[allow(unused_imports)] // used only in specifications and proofs
+use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
+#[allow(unused_imports)] // used only in specifications and proofs
 use vstd::arithmetic::div_mod::*;
 use vstd::prelude::*;
 

@@ -9,6 +9,7 @@ use crate::sem::*;
 use crate::shape::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::wf::*;
+use alloc::boxed::Box;
 #[allow(unused_imports)] // used only in specifications and proofs
 use vstd::arithmetic::div_mod::*;
 use vstd::prelude::*;

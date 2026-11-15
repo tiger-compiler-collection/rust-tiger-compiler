@@ -9,6 +9,9 @@ cargo verus verify        # check the proofs (from this directory)
 cargo test -p tiger-opt   # run the executable tests
 ```
 
+Without its default feature `std` the crate is `no_std` with `alloc`: the
+runtime for SPIM (`tiger-lib`) uses its types there.
+
 ## Where it sits
 
 ```text

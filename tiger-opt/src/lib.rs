@@ -3,6 +3,10 @@
 //!
 //! `README.md` describes what the proofs show.
 
+#![cfg_attr(not(feature = "std"), no_std)]
+
+extern crate alloc;
+
 pub mod cfg;
 pub mod codegen;
 pub mod compile;
