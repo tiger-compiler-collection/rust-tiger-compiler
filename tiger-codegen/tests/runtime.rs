@@ -39,6 +39,13 @@
 //! a target directory of its own under `CARGO_TARGET_TMPDIR`. The test
 //! sets `LIBRARY_PATH` to a directory with a `libSystem.tbd` that `ld`
 //! cannot read, which stops each link that passes the variable on.
+//!
+//! The suite `spim` runs its programs, with 32-bit words, on SPIM: each
+//! becomes LLVM's assembly for `mipsel-unknown-spim`, which
+//! `tiger_codegen::spim::join` joins with the runtime's assembly (built for
+//! SPIM under `CARGO_TARGET_TMPDIR`) and its system layer `sys.s` into the
+//! one file that `spim -delayed_branches` runs.  The suite is left out,
+//! and says so, when `spim` is not on the `PATH`.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -54,9 +61,10 @@ use inkwell::context::Context;
 use inkwell::execution_engine::ExecutionEngine;
 use inkwell::module::Module;
 use inkwell::passes::PassBuilderOptions;
+use tiger_codegen::spim::{self, Part};
 use tiger_codegen::{
     FAULT, MAIN, Target, add_heap_cap, configure, emit, fun_symbol, link,
-    rt_symbol, write_object,
+    rt_symbol, write_assembly, write_object,
 };
 use tiger_lib::abi::{self, OUT_OF_MEMORY, fault_message};
 use tiger_lib::io::Io;
@@ -238,10 +246,13 @@ enum Run {
 /// - `exe`: programs like those of `main`, as executables, each with the
 ///   cap that its run takes. Few: macOS checks each new executable when
 ///   it first starts, one at a time, for about 0.15 s.
+/// - `spim`: programs with 32-bit words on SPIM, each with the cap that
+///   its run takes: like those of `main`, and those of `calls` and
+///   `rooms` from `tiger_main` (`spim_calls`, `spim_rooms`).
 ///
 /// The cap of a case is the one that its generator gives (`CAP` for no
 /// cap), or a small one, or the one that its run takes (`tighten`).
-const SUITES: [(&str, usize); 7] = [
+const SUITES: [(&str, usize); 8] = [
     ("calls", 400),
     ("flow", 200),
     ("alloc", 300),
@@ -249,6 +260,7 @@ const SUITES: [(&str, usize); 7] = [
     ("funs", 200),
     ("main", 200),
     (EXE, 60),
+    (SPIM, 150),
 ];
 
 /// The cap for the room that a generator leaves.
@@ -316,6 +328,54 @@ fn gen_rooms(r: &mut Rng) -> Stm {
     s
 }
 
+/// `main` sets temporaries `0..4`, runs `body`, then prints the string in
+/// each pointer temporary of `shown`: a program on SPIM shows its results
+/// only by what it writes.
+fn spim_program(main: Stm, body: Stm, shown: &[u32]) -> Prog {
+    let print = |x: u32| {
+        let s = args(vec![Arg::Ptr(PExp::Temp(x))]);
+        Stm::RtCall(None, Rt::Sys(Sys::Print), s)
+    };
+    let shown = shown.iter().fold(Stm::Nop, |s, &x| seq(s, print(x)));
+    Prog {
+        strs: LITS.iter().map(|s| s.to_vec()).collect(),
+        funs: vec![],
+        main: seq(seq(main, body), shown),
+    }
+}
+
+/// The runtime's calls of `calls` from `tiger_main`, on temporaries set as
+/// `gen_str_init` sets them; half of them end with `exit` after they print,
+/// with a code that SPIM's exit code keeps or cuts.
+fn spim_calls(r: &mut Rng) -> Prog {
+    let mut init = Stm::Nop;
+    for t in 0..4 {
+        init = seq(init, Stm::Move(t, Exp::Const(r.below(4) as i64)));
+        let s = match r.below(4) {
+            0 => PExp::Nil,
+            k => PExp::Str(k as u32 - 1),
+        };
+        init = seq(init, Stm::PMove(t, s));
+    }
+    let mut p = spim_program(init, gen_cstm(r, 4), &[0, 1, 2, 3]);
+    if r.below(2) == 0 {
+        let code = [0, 1, 7, 255, 256, -1, 1000][r.below(7) as usize];
+        let code = args(vec![Arg::Int(Exp::Const(code))]);
+        p.main = seq(p.main, Stm::RtCall(None, Rt::Sys(Sys::Exit), code));
+    }
+    p
+}
+
+/// The objects of `rooms` from `tiger_main`: an empty list of records and
+/// no arrays yet, and a literal string.
+fn spim_rooms(r: &mut Rng) -> Prog {
+    let lit = PExp::Str(r.below(3) as u32);
+    let init = [(0, PExp::Nil), (1, lit), (2, PExp::Nil), (3, PExp::Nil)]
+        .into_iter()
+        .fold(Stm::Nop, |s, (x, p)| seq(s, Stm::PMove(x, p)));
+    spim_program(init, gen_rooms(r), &[1])
+}
+
 /// Case `i` of `suite`.
 fn case(suite: &str, i: usize) -> Case {
     // from the suite's name, so that each suite keeps its cases
@@ -323,7 +383,8 @@ fn case(suite: &str, i: usize) -> Case {
     let seed = seed as u64;
     let mut r =
         Rng((seed << 32 | i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-    let m = MODES[i % 2];
+    // the 64-bit modes, or the 32-bit ones on SPIM
+    let m = MODES[i % 2 + if suite == SPIM { 2 } else { 0 }];
     let opt = i / 2 % 2 == 1;
     let passes = gen_passes(&mut r);
     let strs: Vec<Vec<u8>> = LITS.iter().map(|s| s.to_vec()).collect();
@@ -373,7 +434,11 @@ fn case(suite: &str, i: usize) -> Case {
                 (p.funs, p.main, init, vec![], vec![], strings, vec![])
             }
             _ => {
-                let (p, _) = gen_source(&mut r);
+                let p = match (suite, i % 3) {
+                    (SPIM, 1) => spim_calls(&mut r),
+                    (SPIM, 2) => spim_rooms(&mut r),
+                    _ => gen_source(&mut r).0,
+                };
                 let mut init = State::default();
                 world(&mut r, &mut init, 100);
                 let lp = compile(&passes, p, m).expect("compiles");
@@ -385,7 +450,8 @@ fn case(suite: &str, i: usize) -> Case {
                     cap: cap(init.room),
                     run: Run::Main,
                 };
-                tighten(&mut c, &mut r, if suite == EXE { 1 } else { 3 });
+                let one_in = if suite == EXE || suite == SPIM { 1 } else { 3 };
+                tighten(&mut c, &mut r, one_in);
                 return c;
             }
         };
@@ -836,6 +902,79 @@ fn run_exe(suite: &str, i: usize, input: &[u8]) -> End {
     }
 }
 
+// ===== SPIM =================================================================
+
+/// The suite whose cases run on SPIM.
+const SPIM: &str = "spim";
+
+/// Whether `spim` is on the `PATH`.
+fn spim_installed() -> bool {
+    let path = env::var_os("PATH").unwrap_or_default();
+    env::split_paths(&path).any(|d| d.join("spim").is_file())
+}
+
+/// The runtime for SPIM: its assembly and its system layer, built once.
+fn spim_runtime() -> &'static (String, String) {
+    static RT: OnceLock<(String, String)> = OnceLock::new();
+    RT.get_or_init(|| {
+        let asm = staticlib::build_spim(&tmp().join("runtime-spim"));
+        let asm = fs::read_to_string(asm).unwrap();
+        (asm, fs::read_to_string(staticlib::spim_sys()).unwrap())
+    })
+}
+
+/// The file for SPIM of `c`, named `name`.
+fn build_spim(c: &Case, name: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let t = Target::MipselUnknownSpim;
+    let cx = Context::create();
+    let module = emit(&cx, &c.lp, t.width(), name)?;
+    let tm = t.machine()?;
+    configure(&module, &tm);
+    add_heap_cap(&module, c.cap, t.width())?;
+    if c.opt {
+        let opts = PassBuilderOptions::create();
+        module.run_passes("default<O2>", &tm, opts)?;
+    }
+    let asm = write_assembly(&tm, &module)?;
+    let (runtime, sys) = spim_runtime();
+    let parts = [
+        Part {
+            tag: "p",
+            asm: &asm,
+        },
+        Part {
+            tag: "r",
+            asm: runtime,
+        },
+    ];
+    let file = spim::join(&parts, sys)?;
+    let dir = tmp().join("spim");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("{name}.s"));
+    fs::write(&path, file)?;
+    Ok(path)
+}
+
+/// Run case `i` of `suite` on SPIM, on input `input`.
+fn run_spim(suite: &str, i: usize, input: &[u8]) -> End {
+    let c = case(suite, i);
+    match build_spim(&c, &format!("{suite}-{i}")) {
+        Ok(file) => {
+            let mut cmd = Command::new("spim");
+            cmd.args(["-quiet", "-delayed_branches", "-file"])
+                .arg(&file);
+            let end = run(cmd, input);
+            fs::remove_file(&file).unwrap();
+            end
+        }
+        Err(e) => End {
+            code: None,
+            out: vec![],
+            err: format!("no file for SPIM: {e}").into_bytes(),
+        },
+    }
+}
+
 // ===== the parent ===========================================================
 
 /// Run case `i` of `suite` in a child, on input `input`.
@@ -927,10 +1066,10 @@ fn check(suite: &str, n: usize) -> Count {
                     else {
                         break;
                     };
-                    let got = if suite == EXE {
-                        run_exe(suite, *i, input)
-                    } else {
-                        spawn(suite, *i, input)
+                    let got = match suite {
+                        EXE => run_exe(suite, *i, input),
+                        SPIM => run_spim(suite, *i, input),
+                        _ => spawn(suite, *i, input),
                     };
                     if got != *end {
                         bad.lock().unwrap().push((*i, end, got));
@@ -964,13 +1103,19 @@ fn print_case(spec: &str) {
         println!("function {k}: {f:#?}");
     }
     let cx = Context::create();
-    let module = emit(&cx, &c.lp, Width::W64, "case").unwrap();
+    let module = emit(&cx, &c.lp, c.m.width, "case").unwrap();
     println!("{}", module.print_to_string().to_string());
     println!("the interpreter: {:?}", expect(&c));
     if suite == EXE {
         match build_exe(&c, &format!("{suite}-{i}")) {
             Ok(exe) => println!("the executable: {}", exe.display()),
             Err(e) => println!("no executable: {e}"),
+        }
+    }
+    if suite == SPIM {
+        match build_spim(&c, &format!("{suite}-{i}")) {
+            Ok(file) => println!("the file for SPIM: {}", file.display()),
+            Err(e) => println!("no file for SPIM: {e}"),
         }
     }
 }
@@ -1003,6 +1148,10 @@ fn main() {
     let mut all = Count::default();
     for (suite, n) in SUITES {
         if !picked.is_empty() && !picked.iter().any(|p| p == suite) {
+            continue;
+        }
+        if suite == SPIM && !spim_installed() {
+            println!("spim: left out, since `spim` is not on the PATH");
             continue;
         }
         let t = Instant::now();

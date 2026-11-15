@@ -220,7 +220,8 @@ fn bad_options_and_files_are_reported() {
     let none = "/nonexistent/libtiger_lib.a";
     let message = format!("no runtime library at {none} (see --runtime)");
     fails(&["--runtime", none], &message);
-    let message = "unknown target mips; the targets: aarch64-apple-darwin";
+    let message = "unknown target mips; the targets: aarch64-apple-darwin, \
+                   mipsel-unknown-spim";
     fails(&["--target", "mips"], message);
     let message = "a heap cap of -1 bytes is out of range";
     fails(&["--emit", "obj", "--heap-cap", "-1"], message);

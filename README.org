@@ -19,7 +19,7 @@ Implementation/, written in Rust.
 |                  | with the runtime; not verified                        |
 | =tiger-lib/=     | The runtime library: a core verified against the      |
 |                  | runtime's contracts, and the C ABI that compiled code |
-|                  | calls; see its =README.md=                            |
+|                  | calls, on the host or on SPIM; see its =README.md=    |
 | =tiger-cmd/=     | =tigercc=, the compiler: from a Tiger program to an   |
 |                  | executable, an object file or LLVM IR                 |
 | =tiger-testkit/= | Support for the tests only: interpreters of the IR    |
@@ -92,4 +92,5 @@ and the cap of the heap. There are no optimisations yet.
 - [X] LLVM IR generation (inkwell)
 - [X] Runtime library
 - [X] The compiler =tigercc=, for AArch64 macOS
-- [ ] MIPS32 on SPIM, and an installation of the runtime
+- [X] The runtime on MIPS32 (SPIM), tested with compiled programs
+- [ ] =tigercc= for SPIM, and an installation of the runtime

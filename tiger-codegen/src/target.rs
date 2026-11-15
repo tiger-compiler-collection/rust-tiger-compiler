@@ -4,8 +4,9 @@
 //! A target is an architecture and an OS, named like an LLVM triple. What
 //! a program means depends only on the target's word size; the rest is
 //! for the back end: LLVM's triple, CPU, features and relocation model,
-//! and how to link. Only the host's target exists for now. [`make`] does
-//! all of it for a compiled program.
+//! and how to link. [`make`] does all of it for a compiled program on the
+//! host. SPIM has no linker: a program for it is assembly, which
+//! [`crate::spim`] joins with the runtime's.
 
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
@@ -29,16 +30,21 @@ use crate::{Error, add_heap_cap, emit};
 pub enum Target {
     /// AArch64 macOS.
     Aarch64AppleDarwin,
+    /// MIPS32, little-endian, in the SPIM simulator, which has the host's
+    /// byte order and no OS but its system calls.
+    MipselUnknownSpim,
 }
 
 impl Target {
     /// Every target.
-    pub const ALL: [Target; 1] = [Target::Aarch64AppleDarwin];
+    pub const ALL: [Target; 2] =
+        [Target::Aarch64AppleDarwin, Target::MipselUnknownSpim];
 
     /// The name of the target.
     pub fn name(self) -> &'static str {
         match self {
             Target::Aarch64AppleDarwin => "aarch64-apple-darwin",
+            Target::MipselUnknownSpim => "mipsel-unknown-spim",
         }
     }
 
@@ -61,14 +67,17 @@ impl Target {
     pub fn width(self) -> Width {
         match self {
             Target::Aarch64AppleDarwin => Width::W64,
+            Target::MipselUnknownSpim => Width::W32,
         }
     }
 
     /// The cap of the heap when the user gives none: 512 MiB on a 64-bit
-    /// target.
+    /// target; 256 KiB on SPIM, whose data segment is 1 MiB unless
+    /// `spim -ldata` says otherwise, and the runtime reserves twice the cap.
     pub fn default_heap_cap(self) -> i64 {
         match self {
             Target::Aarch64AppleDarwin => 512 << 20,
+            Target::MipselUnknownSpim => 256 << 10,
         }
     }
 
@@ -79,20 +88,30 @@ impl Target {
             Target::Aarch64AppleDarwin => {
                 TargetTriple::create("arm64-apple-macosx11.0.0")
             }
+            Target::MipselUnknownSpim => {
+                TargetTriple::create("mipsel-unknown-none")
+            }
         }
     }
 
-    /// LLVM's CPU and features: those of the first Apple M1, as clang's.
+    /// LLVM's CPU and features: those of the first Apple M1, as clang's;
+    /// the first MIPS32, since SPIM does not run MIPS32 R2's instructions
+    /// (it crashes on `ins`), with no FPU and no PIC calls.
     fn cpu(self) -> (&'static str, &'static str) {
         match self {
             Target::Aarch64AppleDarwin => ("apple-m1", ""),
+            Target::MipselUnknownSpim => {
+                ("mips32", "+soft-float,+noabicalls,-mips32r2")
+            }
         }
     }
 
-    /// The relocation model: macOS requires position-independent code.
+    /// The relocation model: macOS requires position-independent code;
+    /// SPIM's assembly has absolute addresses.
     fn reloc(self) -> RelocMode {
         match self {
             Target::Aarch64AppleDarwin => RelocMode::PIC,
+            Target::MipselUnknownSpim => RelocMode::Static,
         }
     }
 
@@ -101,6 +120,7 @@ impl Target {
     fn libs(self) -> &'static [&'static str] {
         match self {
             Target::Aarch64AppleDarwin => &["-lSystem", "-lc", "-lm"],
+            Target::MipselUnknownSpim => &[],
         }
     }
 
@@ -111,6 +131,7 @@ impl Target {
             Target::Aarch64AppleDarwin => {
                 LlvmTarget::initialize_aarch64(&config)
             }
+            Target::MipselUnknownSpim => LlvmTarget::initialize_mips(&config),
         }
         let triple = self.triple();
         let target = LlvmTarget::from_triple(&triple)
@@ -148,6 +169,17 @@ pub fn write_object(
 ) -> Result<(), Error> {
     tm.write_to_file(module, FileType::Object, path)
         .map_err(|e| Error::Target(e.to_string()))
+}
+
+/// The text of `module` as assembly of `tm`.
+pub fn write_assembly(
+    tm: &TargetMachine,
+    module: &Module,
+) -> Result<String, Error> {
+    let buf = tm
+        .write_to_memory_buffer(module, FileType::Assembly)
+        .map_err(|e| Error::Target(e.to_string()))?;
+    Ok(String::from_utf8_lossy(buf.as_slice()).into_owned())
 }
 
 /// Link the object files `objects` and the runtime's static library

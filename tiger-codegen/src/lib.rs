@@ -6,9 +6,12 @@
 //! its comment in `tiger_opt::lir` gives. The emitter does no optimisation.
 //! The module `target` makes object files and executables of a module.
 
+pub mod spim;
 pub mod target;
 
-pub use target::{Artifact, Target, configure, link, make, write_object};
+pub use target::{
+    Artifact, Target, configure, link, make, write_assembly, write_object,
+};
 
 use std::collections::HashMap;
 use std::fmt;
@@ -105,6 +108,8 @@ pub enum Error {
     Target(String),
     /// The linker fails, or there is none for the target.
     Link(String),
+    /// LLVM's assembly has what the file for SPIM cannot take (`spim`).
+    Spim(String),
 }
 
 impl From<BuilderError> for Error {
@@ -124,6 +129,7 @@ impl fmt::Display for Error {
             }
             Error::Target(m) => write!(f, "LLVM target: {m}"),
             Error::Link(m) => write!(f, "link: {m}"),
+            Error::Spim(m) => write!(f, "assembly for SPIM: {m}"),
         }
     }
 }
