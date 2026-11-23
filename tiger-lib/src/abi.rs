@@ -40,11 +40,11 @@
 //! layer: it writes a message and aborts.  The messages are built without
 //! `core::fmt`, which would make the runtime on SPIM much larger.
 //!
-//! With the feature `entry`, the crate also exports the program's `main`:
-//! C's on a host, and the one that SPIM's start-up code calls.  It runs
-//! `tiger_main` with the cap `tiger_heap_cap`, both from the compiled
-//! module.  This is a feature so that the Rust programs that link the
-//! crate, such as its tests, keep their own `main`.
+//! With the feature `entry`, the crate also exports the program's entry:
+//! C's `main` on a host; on SPIM, `tiger_lib_start`, which `main` in
+//! `spim/sys.s` calls.  It runs `tiger_main` with the cap `tiger_heap_cap`,
+//! both from the compiled module.  This is a feature so that the Rust
+//! programs that link the crate, such as its tests, keep their own `main`.
 #![allow(
     clippy::unnecessary_cast,
     reason = "`Int` is `i64` on a 64-bit host, and `i32` on MIPS32"
@@ -661,11 +661,11 @@ mod entry {
         unsafe { super::run(tiger_heap_cap as i64, tiger_main) }
     }
 
-    /// What SPIM's start-up code calls (`jal main`): run the compiled
-    /// program.
+    /// The entry on SPIM, which `main` in `spim/sys.s` calls once the
+    /// stack is aligned: run the compiled program.
     #[cfg(not(feature = "std"))]
     #[unsafe(no_mangle)]
-    extern "C" fn main() -> ! {
+    extern "C" fn tiger_lib_start() -> ! {
         // SAFETY: `tiger_main` is the main of the compiled program.
         unsafe { super::run(tiger_heap_cap as i64, tiger_main) }
     }

@@ -10,4 +10,3 @@ pub mod lir;
 pub mod random;
 pub mod runtime;
 pub mod state;
-pub mod staticlib;

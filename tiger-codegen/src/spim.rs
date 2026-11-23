@@ -40,13 +40,81 @@ pub struct Part<'a> {
     pub asm: &'a str,
 }
 
+/// The file for SPIM, and the sizes of its code and its data.
+#[derive(Clone, Debug)]
+pub struct Joined {
+    /// The text of the file.
+    pub file: String,
+    /// The instructions of the file: SPIM assembles each into one word.
+    pub instructions: u32,
+    /// The end of the file's data, an address.
+    pub data_end: u32,
+}
+
+/// SPIM's lowest address of data: the data segment's size counts from it.
+const DATA_BOTTOM: u64 = 0x1000_0000;
+
+/// The data segment's size, in bytes, when a program starts, unless the
+/// program's data take more; and the most that `-ldata` may give, which
+/// keeps the segment below the stack.
+const DATA_START: u64 = 128 << 10;
+const DATA_MOST: u64 = 0x6000_0000;
+
+/// The text segment's size, in bytes, unless `-stext` says otherwise.
+const TEXT_SIZE: u64 = 64 << 10;
+
+/// The instructions of SPIM's start-up code, before the file's.
+const START: u64 = 9;
+
+/// The bytes by which the runtime's heap grows, at least
+/// (`tiger-lib/src/sys/spim.rs`).
+const CHUNK: u64 = 16 << 10;
+
+impl Joined {
+    /// The sizes, in bytes, of SPIM's text segment and of its data segment
+    /// that the file needs, with a heap cap of `cap` bytes; at least SPIM's
+    /// own, and rounded up to 64 KiB. `None` if the data segment would
+    /// reach the stack.
+    ///
+    /// - The text: a word for each instruction, and SPIM's start-up code.
+    /// - The data: the file's, or the segment's size at the start if that
+    ///   is larger; the runtime's arena, twice the cap and a word to align
+    ///   it; and the runtime's heap of temporary vectors, which is as large
+    ///   as one call of the runtime needs at once, and a chunk. That is at
+    ///   most three times the cap: `concat(a, b)` copies both strings, and
+    ///   then grows the copy of `a` to at most `2|a| + |b|` bytes.
+    pub fn segments(&self, cap: u32) -> Option<(u64, u64)> {
+        let up = |n: u64| n.next_multiple_of(64 << 10);
+        let text = (self.instructions as u64 + START) * 4;
+        let data = (self.data_end as u64 - DATA_BOTTOM).max(DATA_START);
+        let arena = 2 * cap as u64 + 4;
+        let heap = 3 * cap as u64 + CHUNK + 64;
+        let data = up(data + arena + heap);
+        (data <= DATA_MOST).then_some((up(text).max(TEXT_SIZE), data))
+    }
+
+    /// The command that runs the file `file` on SPIM, with the segments
+    /// from [`Joined::segments`]: `-delayed_branches`, since LLVM fills the
+    /// delay slots itself, and `-quiet`, so that SPIM writes nothing of its
+    /// own to standard output.
+    pub fn command(&self, cap: u32, file: &str) -> Option<String> {
+        let (text, data) = self.segments(cap)?;
+        Some(format!(
+            "spim -quiet -delayed_branches -stext {text} -ldata {data} \
+             -file {file}"
+        ))
+    }
+}
+
 /// The file for SPIM with `parts`, then `sys` as it is.
-pub fn join(parts: &[Part], sys: &str) -> Result<String, Error> {
+pub fn join(parts: &[Part], sys: &str) -> Result<Joined, Error> {
     let mut f = File::default();
     for p in parts {
         f.part(p)?;
     }
-    let data = f.layout()?;
+    let (data, data_end) = f.layout()?;
+    let code = f.text.iter().filter(|l| instruction(l)).count();
+    let sys_code = sys.lines().filter(|l| instruction(uncomment(l))).count();
     let mut out = String::from("\t.text\n");
     for line in &f.text {
         if let Some(label) = line.strip_suffix(':') {
@@ -68,7 +136,18 @@ pub fn join(parts: &[Part], sys: &str) -> Result<String, Error> {
     out.push_str(sys);
     out.push('\n');
     out.push_str(&data);
-    Ok(out)
+    Ok(Joined {
+        file: out,
+        instructions: (code + sys_code) as u32,
+        data_end,
+    })
+}
+
+/// Whether `line`, without its comment, is an instruction: not empty, a
+/// label or a directive.
+fn instruction(line: &str) -> bool {
+    let line = line.trim();
+    !line.is_empty() && !line.starts_with('.') && !line.ends_with(':')
 }
 
 fn fail<T>(why: String) -> Result<T, Error> {
@@ -266,9 +345,9 @@ impl File {
         Ok(())
     }
 
-    /// Lay out the data from `DATA`: the address of each data symbol, and
-    /// the data as SPIM's assembly.
-    fn layout(&mut self) -> Result<String, Error> {
+    /// Lay out the data from `DATA`: the address of each data symbol; the
+    /// data as SPIM's assembly, and where they end.
+    fn layout(&mut self) -> Result<(String, u32), Error> {
         let mut at = DATA;
         let mut out = format!("\t.data 0x{DATA:08x}\n\t.align 0\n");
         for item in &self.data {
@@ -339,7 +418,7 @@ impl File {
                 }
             }
         }
-        Ok(out)
+        Ok((out, at))
     }
 
     /// `line` with each `%hi(x+k)` and `%lo(x+k)` of a data symbol made a
@@ -630,7 +709,7 @@ mod tests {
                    \t.section .rodata.x,\"a\",@progbits\nx:\n\t.space 32768\n\
                    y:\n\t.4byte x\n\t.4byte g\n\t.asciz \"a\"\n\
                    z = y\n";
-        let out = join(&[Part { tag: "p", asm }], "").unwrap();
+        let out = join(&[Part { tag: "p", asm }], "").unwrap().file;
         // 0x1001_8004 = (0x1002 << 16) - 0x7ffc
         assert!(out.contains("lui $2, 4098"), "{out}");
         assert!(out.contains("addiu $2, $2, -32764"), "{out}");
@@ -638,6 +717,46 @@ mod tests {
         assert!(out.contains("\t.word g\n"), "{out}");
         assert!(out.contains("z:\ny:\n"), "{out}");
         assert!(out.contains("\t.byte 97, 0\n"), "{out}");
+    }
+
+    #[test]
+    fn the_segments_hold_the_code_the_data_and_the_heap() {
+        let asm = "\t.text\n\t.globl f\nf:\n\tjr $ra\n\tnop\n\
+                   \t.data\nx:\n\t.space 100000\n";
+        let sys = "\t.text\n# c\ng:\n\tli $v0, 10 # exit\n\tsyscall\n";
+        let j = join(&[Part { tag: "p", asm }], sys).unwrap();
+        assert_eq!((j.instructions, j.data_end), (4, 0x1001_0000 + 100_000));
+        // the data from 0x1000_0000, then 5 times the cap and a chunk
+        let data = 0x1_0000 + 100_000 + 5 * 65_536 + 4 + (16 << 10) + 64;
+        let data = (data as u64).next_multiple_of(64 << 10);
+        assert_eq!(j.segments(65_536), Some((64 << 10, data)));
+        assert_eq!(j.segments(0x7fff_ffff), None);
+        let command = format!(
+            "spim -quiet -delayed_branches -stext 65536 -ldata {data} \
+             -file f.s"
+        );
+        assert_eq!(j.command(65_536, "f.s"), Some(command));
+        // SPIM's own segment, with no data and no heap
+        let j = join(
+            &[Part {
+                tag: "p",
+                asm: "\t.text\nf:\n",
+            }],
+            "",
+        )
+        .unwrap();
+        assert_eq!(j.segments(0), Some((64 << 10, 192 << 10)));
+        // code past SPIM's own text segment of 16 Ki words
+        let asm = format!("\t.text\nf:\n{}", "\tnop\n".repeat(16_384));
+        let j = join(
+            &[Part {
+                tag: "p",
+                asm: &asm,
+            }],
+            "",
+        )
+        .unwrap();
+        assert_eq!(j.segments(0).map(|s| s.0), Some(128 << 10));
     }
 
     #[test]

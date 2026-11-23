@@ -3,8 +3,8 @@
 //! the one file that SPIM loads.
 //!
 //! A program on SPIM has one thread, so the runtime's slot is a global.
-//! Memory comes from `sbrk`: the arena once, at the start, and the
-//! runtime's own temporary vectors from a heap that grows by chunks.
+//! Memory comes from `sbrk`: the arena once, at the start, and then the
+//! runtime's own temporary vectors, from a heap that grows after it.
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::{Cell, RefCell};
@@ -134,18 +134,25 @@ pub fn with_runtime<R>(f: impl FnOnce(&mut Option<Runtime>) -> R) -> R {
 
 // ----- the heap of the runtime's temporary vectors -------------------------
 
-/// The bytes that the heap takes from `sbrk` at a time, at least.
+/// The bytes by which the heap grows, at least.
 const CHUNK: usize = 16 << 10;
 
-/// A bump allocator: the vectors that the verified functions build are
-/// temporaries, which the ABI layer copies into the arena and drops, so
-/// freeing the last block and growing it in place keep the heap small.
+/// The heap of the vectors that the verified functions build: a region of
+/// `sbrk`'s memory, from which blocks are taken in order. The vectors are
+/// temporaries: each export makes a few, copies its result into the arena
+/// and drops them all before it returns. So once no block is live the heap
+/// starts again from the start of the region, which is then only as large
+/// as one call needs at once (`tiger_codegen::spim` counts on this for
+/// SPIM's `-ldata`). The last block is freed, and grows, in place.
 struct Heap {
-    /// The free bytes are `top..end`.
+    /// The region is `base..end`; its free bytes are `top..end`.
+    base: Cell<usize>,
     top: Cell<usize>,
     end: Cell<usize>,
     /// The start of the last block.
     last: Cell<usize>,
+    /// The blocks that are live.
+    live: Cell<usize>,
 }
 
 impl Heap {
@@ -159,23 +166,46 @@ impl Heap {
             start
         })
     }
+
+    /// Grow the region so that a block for `l` fits. The region grows at
+    /// its end, where SPIM's data end once the arena is reserved; if they
+    /// end elsewhere, a new region starts there, and the live blocks of the
+    /// old one stay where they are.
+    fn grow(&self, l: Layout) -> Option<()> {
+        // SAFETY: a system call; `sbrk(0)` gives the end of SPIM's data.
+        let brk = unsafe { spim_sbrk(0) } as usize;
+        if brk != self.end.get() {
+            self.base.set(brk);
+            self.top.set(brk);
+            self.end.set(brk);
+        }
+        let start = self.top.get().checked_next_multiple_of(l.align())?;
+        let stop = start.checked_add(l.size())?;
+        let n = (stop - brk).checked_next_multiple_of(CHUNK)?;
+        // SAFETY: a system call.
+        let p = unsafe { spim_sbrk(u32::try_from(n).ok()?) } as usize;
+        (p == brk).then(|| self.end.set(brk + n))
+    }
 }
 
 unsafe impl GlobalAlloc for Heap {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        if let Some(p) = self.take(l) {
-            return p as *mut u8;
-        }
-        let Some(p) = sbrk(l.size().max(CHUNK), l.align()) else {
+        let p = self
+            .take(l)
+            .or_else(|| self.grow(l).and_then(|()| self.take(l)));
+        let Some(p) = p else {
             return core::ptr::null_mut();
         };
-        self.top.set(p as usize);
-        self.end.set(p as usize + l.size().max(CHUNK));
-        self.take(l).map_or(core::ptr::null_mut(), |p| p as *mut u8)
+        self.live.set(self.live.get() + 1);
+        p as *mut u8
     }
 
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-        if p as usize == self.last.get()
+        let live = self.live.get() - 1;
+        self.live.set(live);
+        if live == 0 {
+            self.top.set(self.base.get());
+        } else if p as usize == self.last.get()
             && p as usize + l.size() == self.top.get()
         {
             self.top.set(p as usize);
@@ -211,9 +241,11 @@ unsafe impl Sync for Heap {}
 
 #[global_allocator]
 static HEAP: Heap = Heap {
+    base: Cell::new(0),
     top: Cell::new(0),
     end: Cell::new(0),
     last: Cell::new(usize::MAX),
+    live: Cell::new(0),
 };
 
 /// A panic is a bug in the runtime (the verified functions do not panic):

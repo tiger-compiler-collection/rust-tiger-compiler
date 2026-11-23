@@ -113,12 +113,13 @@ places the new object and keeps the room left, or ends the program.
   with code `i as i32`. An internal error, such as a call with no runtime
   running, aborts. The messages are built without `core::fmt`, which
   would make the runtime on SPIM much larger.
-- With the feature `entry`, the crate also exports the program's `main`
-  (C's, or the one that SPIM's start-up code calls), which runs
-  `tiger_main` with the cap `tiger_heap_cap`, both from the compiled
-  module. It is a feature so that Rust programs that link the crate keep
-  their own `main`. The crate builds as an rlib and a staticlib; on macOS
-  a program links the archive with `-lSystem -lc -lm`.
+- With the feature `entry`, the crate also exports the program's entry
+  (C's `main`; on SPIM, `tiger_lib_start`, which `main` in `spim/sys.s`
+  calls once it has aligned the stack), which runs `tiger_main` with the
+  cap `tiger_heap_cap`, both from the compiled module. It is a feature so
+  that Rust programs that link the crate keep their own `main`. The crate
+  builds as an rlib and a staticlib; on macOS a program links the archive
+  with `-lSystem -lc -lm`.
 
 ## Backends
 
@@ -134,33 +135,34 @@ running program's runtime.
   calls are in `spim/sys.s`, as `sysspim.s` is for the C runtime: `write`
   (15), `read` (14, whose 0 marks the end of the input, which
   `read_char` cannot tell from a newline), `sbrk` (9) and `exit2` (17),
-  with the C library's `memcpy`, `memmove` and `memset`. The program has
-  one thread, so the slot is a global. The arena comes from `sbrk`; the
-  verified functions' temporary vectors come from a bump heap that frees
-  its last block.
+  with the C library's `memcpy`, `memmove` and `memset`, and the
+  program's `main`: SPIM's start-up code leaves `$sp` aligned to 8 bytes
+  or not, by the number of environment variables that it puts on the
+  stack, and `main` aligns it, as LLVM's code needs, before it calls
+  `tiger_lib_start`. The program has one thread, so the slot is a global.
+  The arena comes from `sbrk`; the verified functions' temporary vectors
+  come from a heap in one region after it, which starts again whenever no
+  block is live, so it is only as large as one call needs at once: at
+  most three times the cap, for `concat`.
 
 The runtime for SPIM is LLVM's assembly of the whole crate, with what it
 uses of `core` and `alloc`, in one module by fat LTO. MIPS has no prebuilt
 standard library in Rust (tier 3), so the build makes `core` and `alloc`
 too, which needs `RUSTC_BOOTSTRAP=1`; it is the only place that does. The
-CPU is the first MIPS32: SPIM crashes on MIPS32 R2's `ins`.
+CPU is the first MIPS32: SPIM crashes on MIPS32 R2's `ins`. `cargo xtask
+install` builds it (the command is in `xtask/src/lib.rs`) and installs
+it as `runtime.s`, with `spim/sys.s`, as it does the static library for
+the host.
 
-```sh
-RUSTC_BOOTSTRAP=1 \
-RUSTFLAGS="-C target-cpu=mips32 -C target-feature=-mips32r2" \
-CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
-cargo rustc -p tiger-lib --release --target mipsel-unknown-none \
-    --no-default-features --features entry -Z build-std=core,alloc \
-    --crate-type staticlib --target-dir target/spim -- --emit=asm
-# the assembly: target/spim/mipsel-unknown-none/release/deps/tiger_lib-*.s
-```
-
-`tiger_codegen::spim::join` joins it, `spim/sys.s` and a compiled program
-into the one file that SPIM loads (SPIM has no linker), and SPIM runs it
-with `spim -quiet -delayed_branches -file <file>`. SPIM's data segment is
-1 MiB unless `-ldata` says more, and the runtime reserves twice the cap:
-when it cannot, SPIM ends the program itself, with its own message and
-code 0.
+`tiger_codegen::spim::join` joins it, `sys.s` and a compiled program into
+the one file that SPIM loads (SPIM has no linker); `tigercc --target
+mipsel-unknown-spim` writes that file, headed by the command that runs it:
+`spim -quiet -delayed_branches -stext <code> -ldata <data> -file <file>`,
+with a text segment for the code and a data segment for the file's data,
+the arena (twice the cap) and the heap (three times the cap at most).
+SPIM's own segments are 64 KiB of code and 1 MiB of data. When the data
+segment cannot grow, SPIM ends the program itself, with its own message
+and code 0.
 
 ## Tests
 
@@ -201,7 +203,10 @@ of `sys.s` and of the joining: the end of the input read as a newline,
 output, `$1` left as it is, and an 8-byte word each make the suite fail
 (the last at compile time). A heap that frees any block, not only the
 last, does not: no two temporary vectors of the runtime are alive at
-once.
+once. `tiger-cmd`'s tests run the programs of `testcases/` on SPIM, and
+catch a heap that never starts again (a loop of `concat` with only a
+chunk of heap) and a `main` that leaves `$sp` as it is (a program run
+with 0 to 3 environment variables).
 
 Mutation checks:
 

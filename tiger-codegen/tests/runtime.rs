@@ -35,17 +35,18 @@
 //! The suite `exe` runs its programs as the compiler's output runs: each
 //! becomes an object file for the host's target, with the case's cap as
 //! `tiger_heap_cap`, which `cc` links with the runtime's static library
-//! into an executable. The library is built with its feature `entry`, in
-//! a target directory of its own under `CARGO_TARGET_TMPDIR`. The test
-//! sets `LIBRARY_PATH` to a directory with a `libSystem.tbd` that `ld`
-//! cannot read, which stops each link that passes the variable on.
+//! into an executable. The library, with its feature `entry`, is built and
+//! installed under `CARGO_TARGET_TMPDIR`, as `cargo xtask install` does.
+//! The test sets `LIBRARY_PATH` to a directory with a `libSystem.tbd` that
+//! `ld` cannot read, which stops each link that passes the variable on.
 //!
 //! The suite `spim` runs its programs, with 32-bit words, on SPIM: each
 //! becomes LLVM's assembly for `mipsel-unknown-spim`, which
-//! `tiger_codegen::spim::join` joins with the runtime's assembly (built for
-//! SPIM under `CARGO_TARGET_TMPDIR`) and its system layer `sys.s` into the
-//! one file that `spim -delayed_branches` runs.  The suite is left out,
-//! and says so, when `spim` is not on the `PATH`.
+//! `tiger_codegen::spim::join` joins with the runtime's assembly and its
+//! system layer `sys.s` (installed like the library) into the one file
+//! that `spim -delayed_branches` runs, with the segments that the file
+//! needs for the case's cap.  The suite is left out, and says so, when
+//! `spim` is not on the `PATH`.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -78,7 +79,6 @@ use tiger_testkit::random::*;
 use tiger_testkit::state::{
     Event, Obj, State, V, block_addr, literal, read, start,
 };
-use tiger_testkit::staticlib;
 
 mod support;
 use support::{
@@ -849,11 +849,21 @@ fn tmp() -> &'static Path {
     Path::new(env!("CARGO_TARGET_TMPDIR"))
 }
 
-/// The runtime's static library with C's `main`, built once, in a target
-/// directory of the test's own.
+/// The runtime for `target`, installed under `CARGO_TARGET_TMPDIR`: its
+/// directory.
+fn install(target: Target) -> PathBuf {
+    let build = tmp().join("runtime-build");
+    let prefix = tmp().join("installed");
+    xtask::install(target.name(), &build, &prefix).unwrap()
+}
+
+/// The runtime's static library with C's `main`, installed once.
 fn runtime_lib() -> &'static Path {
     static LIB: OnceLock<PathBuf> = OnceLock::new();
-    LIB.get_or_init(|| staticlib::build(&tmp().join("runtime")))
+    LIB.get_or_init(|| {
+        let t = Target::host().expect("the host is a target");
+        install(t).join(t.runtime_files()[0])
+    })
 }
 
 /// The executable of `c` for the host's target, named `name`.
@@ -913,18 +923,22 @@ fn spim_installed() -> bool {
     env::split_paths(&path).any(|d| d.join("spim").is_file())
 }
 
-/// The runtime for SPIM: its assembly and its system layer, built once.
+/// The runtime for SPIM: its assembly and its system layer, installed
+/// once.
 fn spim_runtime() -> &'static (String, String) {
     static RT: OnceLock<(String, String)> = OnceLock::new();
     RT.get_or_init(|| {
-        let asm = staticlib::build_spim(&tmp().join("runtime-spim"));
-        let asm = fs::read_to_string(asm).unwrap();
-        (asm, fs::read_to_string(staticlib::spim_sys()).unwrap())
+        let dir = install(Target::MipselUnknownSpim);
+        let read = |f: &str| fs::read_to_string(dir.join(f)).unwrap();
+        (read("runtime.s"), read("sys.s"))
     })
 }
 
-/// The file for SPIM of `c`, named `name`.
-fn build_spim(c: &Case, name: &str) -> Result<PathBuf, Box<dyn Error>> {
+/// The file for SPIM of `c`, named `name`, and SPIM's options for it.
+fn build_spim(
+    c: &Case,
+    name: &str,
+) -> Result<(PathBuf, [String; 4]), Box<dyn Error>> {
     let t = Target::MipselUnknownSpim;
     let cx = Context::create();
     let module = emit(&cx, &c.lp, t.width(), name)?;
@@ -947,21 +961,26 @@ fn build_spim(c: &Case, name: &str) -> Result<PathBuf, Box<dyn Error>> {
             asm: runtime,
         },
     ];
-    let file = spim::join(&parts, sys)?;
+    let joined = spim::join(&parts, sys)?;
+    let cap = u32::try_from(c.cap)?;
+    let (text, data) = joined.segments(cap).ok_or("no room for the cap")?;
+    let options = ["-stext", &text.to_string(), "-ldata", &data.to_string()];
     let dir = tmp().join("spim");
     fs::create_dir_all(&dir)?;
     let path = dir.join(format!("{name}.s"));
-    fs::write(&path, file)?;
-    Ok(path)
+    fs::write(&path, joined.file)?;
+    Ok((path, options.map(String::from)))
 }
 
 /// Run case `i` of `suite` on SPIM, on input `input`.
 fn run_spim(suite: &str, i: usize, input: &[u8]) -> End {
     let c = case(suite, i);
     match build_spim(&c, &format!("{suite}-{i}")) {
-        Ok(file) => {
+        Ok((file, options)) => {
             let mut cmd = Command::new("spim");
-            cmd.args(["-quiet", "-delayed_branches", "-file"])
+            cmd.args(["-quiet", "-delayed_branches"])
+                .args(options)
+                .arg("-file")
                 .arg(&file);
             let end = run(cmd, input);
             fs::remove_file(&file).unwrap();
@@ -1114,7 +1133,10 @@ fn print_case(spec: &str) {
     }
     if suite == SPIM {
         match build_spim(&c, &format!("{suite}-{i}")) {
-            Ok(file) => println!("the file for SPIM: {}", file.display()),
+            Ok((file, options)) => {
+                let (file, options) = (file.display(), options.join(" "));
+                println!("the file for SPIM: {file}, with {options}")
+            }
             Err(e) => println!("no file for SPIM: {e}"),
         }
     }

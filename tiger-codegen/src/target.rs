@@ -4,9 +4,13 @@
 //! A target is an architecture and an OS, named like an LLVM triple. What
 //! a program means depends only on the target's word size; the rest is
 //! for the back end: LLVM's triple, CPU, features and relocation model,
-//! and how to link. [`make`] does all of it for a compiled program on the
-//! host. SPIM has no linker: a program for it is assembly, which
-//! [`crate::spim`] joins with the runtime's.
+//! and how to link. [`make`] does all of it for a compiled program.
+//!
+//! The runtime of a target is a directory with the files that
+//! [`Target::runtime_files`] names. On the host, an executable links the
+//! runtime's static library. SPIM has no linker: a program for it is one
+//! file of assembly, which [`crate::spim`] joins from the program's and the
+//! runtime's.
 
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
@@ -23,6 +27,7 @@ use inkwell::targets::{
 use tiger_opt::compile::LProg;
 use tiger_opt::sem::Width;
 
+use crate::spim::{self, Part};
 use crate::{Error, add_heap_cap, emit};
 
 /// A target: an architecture and an OS.
@@ -112,6 +117,16 @@ impl Target {
         match self {
             Target::Aarch64AppleDarwin => RelocMode::PIC,
             Target::MipselUnknownSpim => RelocMode::Static,
+        }
+    }
+
+    /// The files of the runtime, in its directory: the static library,
+    /// built with its feature `entry`; or, on SPIM, LLVM's assembly of the
+    /// runtime and its system layer (`tiger-lib/spim/sys.s`).
+    pub fn runtime_files(self) -> &'static [&'static str] {
+        match self {
+            Target::Aarch64AppleDarwin => &["libtiger_lib.a"],
+            Target::MipselUnknownSpim => &["runtime.s", "sys.s"],
         }
     }
 
@@ -229,8 +244,8 @@ pub enum Artifact<'a> {
     LlvmIr,
     /// An object file.
     Object,
-    /// An executable, linked with the runtime's static library at the
-    /// path.
+    /// An executable with the runtime in the directory: on SPIM, the one
+    /// file of assembly that SPIM runs.
     Executable(&'a Path),
 }
 
@@ -263,14 +278,64 @@ pub fn make(
             write_object(&tm, &module, out)?;
             Ok(String::new())
         }
-        Artifact::Executable(runtime) => {
-            let obj = temp_object(name);
-            write_object(&tm, &module, &obj)?;
-            let linked = link(target, &[&obj], runtime, out);
-            let _ = fs::remove_file(&obj);
-            linked
-        }
+        Artifact::Executable(runtime) => match target {
+            Target::MipselUnknownSpim => {
+                let asm = write_assembly(&tm, &module)?;
+                spim_file(&asm, runtime, cap, out)?;
+                Ok(String::new())
+            }
+            Target::Aarch64AppleDarwin => {
+                let obj = temp_object(name);
+                write_object(&tm, &module, &obj)?;
+                let lib = runtime.join(target.runtime_files()[0]);
+                let linked = link(target, &[&obj], &lib, out);
+                let _ = fs::remove_file(&obj);
+                linked
+            }
+        },
     }
+}
+
+/// Write to `out` the file for SPIM of the program's assembly `asm`, with
+/// the runtime in the directory `runtime`, for a heap cap of `cap` bytes.
+/// It starts with a comment that gives the command that runs it.
+fn spim_file(
+    asm: &str,
+    runtime: &Path,
+    cap: i64,
+    out: &Path,
+) -> Result<(), Error> {
+    let read = |file: &str| {
+        let path = runtime.join(file);
+        fs::read_to_string(&path).map_err(|e| {
+            Error::Link(format!("cannot read {}: {e}", path.display()))
+        })
+    };
+    let [lib, sys] = Target::MipselUnknownSpim.runtime_files() else {
+        unreachable!("the runtime on SPIM has two files")
+    };
+    let (lib, sys) = (read(lib)?, read(sys)?);
+    let parts = [
+        Part { tag: "p", asm },
+        Part {
+            tag: "r",
+            asm: &lib,
+        },
+    ];
+    let joined = spim::join(&parts, &sys)?;
+    let file = out.file_name().unwrap_or_default().to_string_lossy();
+    // add_heap_cap took the cap: 0 <= cap < 2^31
+    let Some(command) = joined.command(cap as u32, &file) else {
+        return Err(Error::HeapCap(cap));
+    };
+    let text = format!(
+        "# {file}: a Tiger program and its runtime, for SPIM. Run it with\n\
+         #\n#   {command}\n\n{}",
+        joined.file
+    );
+    fs::write(out, text).map_err(|e| {
+        Error::Target(format!("cannot write {}: {e}", out.display()))
+    })
 }
 
 /// A path for an object file that only the link needs, in the system's

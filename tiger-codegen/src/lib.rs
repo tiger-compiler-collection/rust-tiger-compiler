@@ -102,7 +102,8 @@ pub enum Error {
     Builder(BuilderError),
     /// The LLVM verifier rejects the module.
     Verify(String),
-    /// The cap of the heap is negative, or not below `2^(W-1)` bytes.
+    /// The cap of the heap is negative, or not below `2^(W-1)` bytes, or
+    /// it needs more memory than SPIM has.
     HeapCap(i64),
     /// LLVM has no machine for the target, or cannot write the output.
     Target(String),
