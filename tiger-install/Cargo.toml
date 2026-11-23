@@ -1,0 +1,10 @@
+[package]
+name = "tiger-install"
+version = "0.1.0"
+authors = ["Pusen Yi"]
+edition = "2024"
+description = "Build the runtime of each target and install it"
+publish = false
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }

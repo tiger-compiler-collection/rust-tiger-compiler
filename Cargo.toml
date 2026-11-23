@@ -4,6 +4,7 @@ members = [
     "tiger-ast",
     "tiger-cmd",
     "tiger-codegen",
+    "tiger-install",
     "tiger-lib",
     "tiger-opt",
     "tiger-semant",

@@ -26,7 +26,7 @@ Implementation/, written in Rust.
 | =tiger-testkit/= | Support for the tests only: interpreters of the IR    |
 |                  | and of LIR, a runtime, random programs, and the cases |
 |                  | of =testcases/=                                       |
-| =xtask/=         | =cargo xtask install=: build the runtime of each      |
+| =tiger-install/= | =cargo tiger-install=: build the runtime of each      |
 |                  | target and install it                                 |
 | =testcases/=     | Whole Tiger programs with expected input and output;  |
 |                  | see =testcases/README.md=                             |
@@ -70,11 +70,11 @@ cd tiger-opt && cargo verus verify
 =tigercc= compiles one program for a target: this machine (AArch64 macOS)
 or MIPS32 on SPIM. It takes the target's runtime from the runtime's
 installation, =tiger-runtime-rust= next to this repository, with a
-directory for each target; =cargo xtask install= builds the runtime of
+directory for each target; =cargo tiger-install= builds the runtime of
 each target from =tiger-lib= and installs it there:
 
 #+begin_src sh
-cargo xtask install
+cargo tiger-install
 #+end_src
 
 On this machine, =tigercc= links the program with the runtime's static

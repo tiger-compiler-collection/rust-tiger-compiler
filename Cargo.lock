@@ -721,6 +721,7 @@ dependencies = [
  "clap",
  "tiger-ast",
  "tiger-codegen",
+ "tiger-install",
  "tiger-lib",
  "tiger-opt",
  "tiger-semant",
@@ -732,9 +733,17 @@ name = "tiger-codegen"
 version = "0.1.0"
 dependencies = [
  "inkwell",
+ "tiger-install",
  "tiger-lib",
  "tiger-opt",
  "tiger-testkit",
+]
+
+[[package]]
+name = "tiger-install"
+version = "0.1.0"
+dependencies = [
+ "clap",
 ]
 
 [[package]]

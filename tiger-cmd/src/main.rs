@@ -1,12 +1,14 @@
 //! `tigercc`, the Tiger compiler. It compiles one Tiger program into an
 //! executable for a target, linked with the runtime library, or into an
-//! object file or LLVM IR.
+//! object file or LLVM IR. For SPIM, the executable is one file of
+//! assembly with the runtime's, which starts with the command that runs it.
 //!
 //! The stages, and their crates: parsing (`tiger-ast`); type checking,
 //! escape analysis and lowering to the IR (`tiger-semant`); the verified
 //! checkers of the IR and the verified compiler from the IR to LIR
 //! (`tiger-opt`), with no optimisation yet; LLVM IR, the object file and
-//! the link (`tiger-codegen`).
+//! the link (`tiger-codegen`). The runtime is installed with `cargo
+//! tiger-install`, in a directory for each target.
 //!
 //! An error in the program is printed as `<path>:<line>.<column>:error:
 //! <message>`, with the line and the byte column from 1, as the SML
@@ -34,8 +36,8 @@ struct Args {
     program: PathBuf,
 
     /// Where to write the output [default: the program's name, in the
-    /// current directory, with `.o` for an object file and `.ll` for LLVM
-    /// IR].
+    /// current directory, with `.o` for an object file, `.ll` for LLVM IR,
+    /// and `.s` for an executable for SPIM].
     #[arg(short, long, value_name = "PATH")]
     output: Option<PathBuf>,
 
@@ -52,13 +54,14 @@ struct Args {
     overflow: OnOverflow,
 
     /// The cap of the heap in bytes [default: the target's, 512 MiB on a
-    /// 64-bit target].
+    /// 64-bit target, 256 KiB on SPIM].
     #[arg(long, value_name = "BYTES", allow_negative_numbers = true)]
     heap_cap: Option<i64>,
 
-    /// The runtime's static library [default: `libtiger_lib.a` in the
-    /// target's directory of the runtime's installation].
-    #[arg(long, value_name = "PATH")]
+    /// The runtime's directory [default: the target's directory in the
+    /// runtime's installation, `tiger-runtime-rust` next to this compiler's
+    /// workspace].
+    #[arg(long, value_name = "DIR")]
     runtime: Option<PathBuf>,
 }
 
@@ -152,7 +155,7 @@ fn run(args: &Args) -> Result<(), Stop> {
 
     let out = match &args.output {
         Some(out) => out.clone(),
-        None => default_output(path, args.emit),
+        None => default_output(path, args.emit, target),
     };
     if same_file(&out, path) {
         let out = out.display();
@@ -165,10 +168,12 @@ fn run(args: &Args) -> Result<(), Stop> {
                 Some(runtime) => runtime.clone(),
                 None => installed_runtime(target),
             };
-            if !runtime.is_file() {
-                let r = runtime.display();
-                let m = format!("no runtime library at {r} (see --runtime)");
-                return fail(m);
+            for file in target.runtime_files() {
+                let f = runtime.join(file);
+                if !f.is_file() {
+                    let f = f.display();
+                    return fail(format!("no runtime at {f} (see --runtime)"));
+                }
             }
             Artifact::Executable(&runtime)
         }
@@ -202,13 +207,14 @@ fn target(name: Option<&str>) -> Result<Target, Stop> {
 }
 
 /// The program's name, in the current directory, with the extension of
-/// `emit`.
-fn default_output(program: &Path, emit: Emit) -> PathBuf {
+/// `emit` for `target`.
+fn default_output(program: &Path, emit: Emit, target: Target) -> PathBuf {
     let mut name = OsString::from(program.file_stem().unwrap_or_default());
-    match emit {
-        Emit::Exe => {}
-        Emit::Obj => name.push(".o"),
-        Emit::LlvmIr => name.push(".ll"),
+    match (emit, target) {
+        (Emit::Exe, Target::MipselUnknownSpim) => name.push(".s"),
+        (Emit::Exe, Target::Aarch64AppleDarwin) => {}
+        (Emit::Obj, _) => name.push(".o"),
+        (Emit::LlvmIr, _) => name.push(".ll"),
     }
     PathBuf::from(name)
 }
@@ -221,12 +227,11 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// The runtime's static library for `target` where the runtime is
-/// installed: in `tiger-runtime-rust`, next to this compiler's workspace,
-/// a directory for each target.
+/// The runtime's directory for `target` where `cargo tiger-install` puts
+/// it: in `tiger-runtime-rust`, next to this compiler's workspace, a
+/// directory for each target.
 fn installed_runtime(target: Target) -> PathBuf {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let root = here.parent().and_then(Path::parent).unwrap_or(here);
-    let dir = root.join("tiger-runtime-rust").join(target.name());
-    dir.join("libtiger_lib.a")
+    root.join("tiger-runtime-rust").join(target.name())
 }

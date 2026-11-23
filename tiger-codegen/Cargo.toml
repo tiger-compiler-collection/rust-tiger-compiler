@@ -23,6 +23,7 @@ inkwell = { version = "0.11", default-features = false, features = [
 [dev-dependencies]
 tiger-lib = { path = "../tiger-lib" }
 tiger-testkit = { path = "../tiger-testkit" }
+tiger-install = { path = "../tiger-install" }
 
 # Each case runs in a child of its own, whose standard output is the
 # program's alone.

@@ -36,7 +36,7 @@
 //! becomes an object file for the host's target, with the case's cap as
 //! `tiger_heap_cap`, which `cc` links with the runtime's static library
 //! into an executable. The library, with its feature `entry`, is built and
-//! installed under `CARGO_TARGET_TMPDIR`, as `cargo xtask install` does.
+//! installed under `CARGO_TARGET_TMPDIR`, as `cargo tiger-install` does.
 //! The test sets `LIBRARY_PATH` to a directory with a `libSystem.tbd` that
 //! `ld` cannot read, which stops each link that passes the variable on.
 //!
@@ -854,7 +854,7 @@ fn tmp() -> &'static Path {
 fn install(target: Target) -> PathBuf {
     let build = tmp().join("runtime-build");
     let prefix = tmp().join("installed");
-    xtask::install(target.name(), &build, &prefix).unwrap()
+    tiger_install::install(target.name(), &build, &prefix).unwrap()
 }
 
 /// The runtime's static library with C's `main`, installed once.

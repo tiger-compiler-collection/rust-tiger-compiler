@@ -149,10 +149,10 @@ The runtime for SPIM is LLVM's assembly of the whole crate, with what it
 uses of `core` and `alloc`, in one module by fat LTO. MIPS has no prebuilt
 standard library in Rust (tier 3), so the build makes `core` and `alloc`
 too, which needs `RUSTC_BOOTSTRAP=1`; it is the only place that does. The
-CPU is the first MIPS32: SPIM crashes on MIPS32 R2's `ins`. `cargo xtask
-install` builds it (the command is in `xtask/src/lib.rs`) and installs
-it as `runtime.s`, with `spim/sys.s`, as it does the static library for
-the host.
+CPU is the first MIPS32: SPIM crashes on MIPS32 R2's `ins`. `cargo
+tiger-install` builds it (the command is in `tiger-install/src/lib.rs`)
+and installs it as `runtime.s`, with `spim/sys.s`, as it does the static
+library for the host.
 
 `tiger_codegen::spim::join` joins it, `sys.s` and a compiled program into
 the one file that SPIM loads (SPIM has no linker); `tigercc --target

@@ -4,7 +4,7 @@
 //! output. The options reach the module and the runtime.
 //!
 //! The runtime of each target is built from the workspace's source and
-//! installed under `CARGO_TARGET_TMPDIR`, as `cargo xtask install` does, and
+//! installed under `CARGO_TARGET_TMPDIR`, as `cargo tiger-install` does, and
 //! each test works in a directory of its own there. The tests that run
 //! programs on SPIM say so and run nothing when `spim` is not on the
 //! `PATH`.
@@ -25,7 +25,7 @@ use tiger_testkit::cases;
 fn install(target: Target) -> PathBuf {
     let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let (build, prefix) = (tmp.join("runtime-build"), tmp.join("installed"));
-    xtask::install(target.name(), &build, &prefix).unwrap()
+    tiger_install::install(target.name(), &build, &prefix).unwrap()
 }
 
 /// The runtime for this machine, installed once.
@@ -261,9 +261,9 @@ fn bad_options_and_files_are_reported() {
 }
 
 #[test]
-fn tigercc_looks_for_the_runtime_where_xtask_installs_it() {
+fn tigercc_looks_for_the_runtime_where_tiger_install_puts_it() {
     let names: Vec<&str> = Target::ALL.iter().map(|t| t.name()).collect();
-    assert_eq!(names, xtask::TARGETS);
+    assert_eq!(names, tiger_install::TARGETS);
     for (t, dir) in [
         (Target::host().unwrap(), runtime()),
         (Target::MipselUnknownSpim, spim_runtime()),
@@ -275,7 +275,7 @@ fn tigercc_looks_for_the_runtime_where_xtask_installs_it() {
     // the installation next to the workspace, if there is one
     let dir = workdir("default-runtime");
     let t = Target::host().unwrap();
-    let prefix = xtask::default_prefix().join(t.name());
+    let prefix = tiger_install::default_prefix().join(t.name());
     let lib = prefix.join(t.runtime_files()[0]);
     let out = compile(&dir, "print(\"hi\")\n", &[]);
     if lib.is_file() {
