@@ -1,13 +1,4 @@
-//! `tigercc` as a user runs it. Each program of `testcases/` compiles into
-//! an executable, which writes the expected output for its input, on this
-//! machine and on SPIM. A program with errors gives its diagnostics and no
-//! output. The options reach the module and the runtime.
-//!
-//! The runtime of each target is built from the workspace's source and
-//! installed under `CARGO_TARGET_TMPDIR`, as `cargo tiger-install` does, and
-//! each test works in a directory of its own there. The tests that run
-//! programs on SPIM say so and run nothing when `spim` is not on the
-//! `PATH`.
+//! `tigercc` as a user runs it, on this machine and on SPIM.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -20,30 +11,24 @@ use tiger_lib::abi::{OUT_OF_MEMORY, fault_message};
 use tiger_opt::sem::Fault;
 use tiger_testkit::cases;
 
-/// The runtime for `target`, installed under `CARGO_TARGET_TMPDIR`: its
-/// directory.
 fn install(target: Target) -> PathBuf {
     let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let (build, prefix) = (tmp.join("runtime-build"), tmp.join("installed"));
     tiger_install::install(target.name(), &build, &prefix).unwrap()
 }
 
-/// The runtime for this machine, installed once.
 fn runtime() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| install(Target::host().expect("a target")))
 }
 
-/// The runtime for SPIM, installed once.
 fn spim_runtime() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| install(Target::MipselUnknownSpim))
 }
 
-/// The name of SPIM's target.
 const SPIM: &str = "mipsel-unknown-spim";
 
-/// A new, empty directory for the test `name`.
 fn workdir(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("tigercc");
     let dir = dir.join(name);
@@ -52,7 +37,6 @@ fn workdir(name: &str) -> PathBuf {
     dir
 }
 
-/// Run `tigercc` in `dir` with `args`.
 fn tigercc(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_tigercc"))
         .args(args)
@@ -61,12 +45,10 @@ fn tigercc(dir: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
-/// Run the executable `exe` on `input`.
 fn run(exe: &Path, input: &[u8]) -> Output {
     run_command(Command::new(exe), input)
 }
 
-/// Run `command` on `input`.
 fn run_command(mut command: Command, input: &[u8]) -> Output {
     let mut child = command
         .stdin(Stdio::piped())
@@ -85,8 +67,7 @@ fn run_command(mut command: Command, input: &[u8]) -> Output {
     out
 }
 
-/// Compile `source` in `dir` as `prog.tig` with `args` before it, and
-/// give `tigercc`'s output.
+/// Compile `source` as `dir/prog.tig`.
 fn compile(dir: &Path, source: &str, args: &[&str]) -> Output {
     fs::write(dir.join("prog.tig"), source).unwrap();
     let mut all = args.to_vec();
@@ -98,7 +79,7 @@ fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap()
 }
 
-/// `out` ends with success and writes nothing on standard error.
+/// `out` succeeded and wrote nothing on standard error.
 fn quiet(out: &Output) {
     let err = text(&out.stderr);
     assert!(out.status.success(), "{:?}: {err}", out.status);
@@ -172,7 +153,6 @@ fn a_warning_does_not_stop_the_compiler() {
 fn the_options_reach_the_module() {
     let dir = workdir("options");
     let source = "print(\"hi\\n\")\n";
-    // the program's name, in the current directory
     quiet(&compile(
         &dir,
         source,
@@ -289,7 +269,7 @@ fn tigercc_looks_for_the_runtime_where_tiger_install_puts_it() {
 
 // ===== SPIM =================================================================
 
-/// Where `spim` is on the `PATH`. If it is not, the test `test` says so.
+/// `spim` on the `PATH`; if it is not there, `test` says it is left out.
 fn spim(test: &str) -> Option<PathBuf> {
     let path = env::var_os("PATH").unwrap_or_default();
     let found = env::split_paths(&path)
@@ -301,8 +281,8 @@ fn spim(test: &str) -> Option<PathBuf> {
     found
 }
 
-/// The command at the head of the file for SPIM `file`, in its directory,
-/// and its arguments, which the caller may change.
+/// The command in the head of `file`, with its arguments apart for a test
+/// to change.
 fn spim_command(file: &Path) -> (Command, Vec<String>) {
     let text = fs::read_to_string(file).unwrap();
     let line = text.lines().nth(2).unwrap();
@@ -314,7 +294,6 @@ fn spim_command(file: &Path) -> (Command, Vec<String>) {
     (c, words.collect())
 }
 
-/// Run the file for SPIM `file` on `input` with the command at its head.
 fn run_spim(file: &Path, input: &[u8]) -> Output {
     let (mut c, args) = spim_command(file);
     c.args(args);
@@ -423,9 +402,8 @@ fn programs_on_spim_have_32_bit_words_and_their_heap_cap() {
     assert_eq!(spim(grow, &[]), full);
     let double = "let var s := \"ab\" in while 1 do s := concat(s, s) end";
     assert_eq!(spim(double, &["--heap-cap", "1000000"]), full);
-    // once no temporary is live, the heap starts again: the loop needs a
-    // chunk of it (16 KiB), not the sum of its strings (SPIM's data start
-    // with 128 KiB; the arena is twice the cap)
+    // the heap starts again whenever nothing is live, so 64 KiB past SPIM's
+    // first 128 KiB of data and the arena (twice the cap) is enough
     let cap = 1_000_000;
     let args = ["--target", SPIM, "--runtime", rt, "--heap-cap", "1000000"];
     quiet(&compile(&dir, grow, &args));
@@ -440,9 +418,8 @@ fn programs_on_spim_have_32_bit_words_and_their_heap_cap() {
 
 #[test]
 fn spim_runs_a_program_with_any_environment() {
-    // SPIM puts the environment on the stack before `main`, which leaves
-    // `$sp` 8-byte aligned or not by the number of variables; LLVM's code
-    // needs it aligned, and `main` in `sys.s` aligns it
+    // spim leaves `$sp` aligned to 8 or not by the number of environment
+    // variables; `main` in `sys.s` aligns it
     let Some(spim) = spim("spim_runs_a_program_with_any_environment") else {
         return;
     };

@@ -17,7 +17,6 @@ tiger-opt = { path = "../tiger-opt" }
 tiger-semant = { path = "../tiger-semant" }
 
 [dev-dependencies]
-# For the runtime's messages that the tests expect.
 tiger-lib = { path = "../tiger-lib" }
 tiger-testkit = { path = "../tiger-testkit" }
 tiger-install = { path = "../tiger-install" }
