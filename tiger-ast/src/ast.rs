@@ -145,16 +145,13 @@ pub fn make_seq(mut items: Vec<(Expr, Pos)>) -> Expr {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Declaration {
     Var(VarDec),
-    // vectors of function declarations and type declarations may contain
-    // recursive or mutually recursive declartions.
+    // a group of mutually recursive declarations
     Function(Vec<FuncDec>),
     Type(Vec<TypeDec>),
 }
 
 /// Merges each run of adjacent function or type declarations into one group,
-/// the unit of mutual recursion (Tiger manual, A.2). The parser yields every
-/// declaration on its own, since the grammar has no way to tell where a run
-/// of them ends and another begins.
+/// the unit of mutual recursion (Tiger manual, A.2).
 pub fn group_declarations(decs: Vec<Declaration>) -> Vec<Declaration> {
     let mut groups: Vec<Declaration> = Vec::new();
     for dec in decs {

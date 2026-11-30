@@ -1,43 +1,27 @@
-//! Escape processing for Tiger string literals.
-//!
-//! The lexer only finds the closing quote of a literal. This module gives
-//! the backslashes their meaning and reports each bad literal. A literal is
-//! a string of ASCII bytes, not UTF-8 text.
+//! The escapes of Tiger string literals. A literal is a string of ASCII
+//! bytes, not UTF-8 text.
 
 use std::fmt;
 use std::iter::Peekable;
 use std::str::CharIndices;
 
-// Written unqualified throughout: every error raised in this module is one of
-// these, and the names are long enough without the prefix.
 use EscapeErrorKind::*;
 
-/// The characters of a literal's raw content, each with its byte offset
-/// within that content. Shared by the readers below, which advance it.
+/// The characters of a literal's content, with their byte offsets.
 type Chars<'input> = Peekable<CharIndices<'input>>;
 
-/// The largest character code a literal may contain.
-///
-/// Tiger is an ASCII language: `ord` and `chr` are defined over character
-/// codes, and the manual gives `\ddd` as "the character with ASCII code
-/// `ddd`", so 127 is the end of the alphabet and a byte above it names
-/// nothing. Raising this is all it would take to let literals carry arbitrary
-/// bytes, at the cost of `size` no longer counting characters.
+/// The largest character code: Tiger is ASCII, and the manual gives `\ddd`
+/// as "the character with ASCII code `ddd`".
 pub const MAX_CODE: u32 = 127;
 
-/// A formatting character, i.e. one that may appear inside a `\f···f\` run.
-///
-/// The manual asks for "a subset of the non-printable characters including at
-/// least space, tab, newline, formfeed"; this is the same set the sibling
-/// tree-sitter grammar accepts.
+/// A character of a `\f···f\` run. The manual asks for at least space, tab,
+/// newline and formfeed.
 fn is_formatting(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{0c}')
 }
 
-/// Turns the raw content of a string literal (the text between the quotes,
-/// escapes still uninterpreted) into the bytes it denotes.
-///
-/// The escapes are the ones listed in the Tiger reference manual (A.3):
+/// The bytes that the content of a string literal, the text between its
+/// quotes, denotes. The escapes are those of the manual (A.3):
 ///
 /// | sequence  | meaning                                                  |
 /// |-----------|----------------------------------------------------------|
@@ -49,22 +33,16 @@ fn is_formatting(c: char) -> bool {
 /// | `\\`      | a backslash                                              |
 /// | `\f···f\` | dropped, where `f···f` is a run of formatting characters |
 ///
-/// All other uses of `\` are illegal.
-///
-/// A literal may not contain a bare newline: the only way to spread one over
-/// several lines is the `\f···f\` escape, so the check belongs here rather
-/// than in the scanner, which cannot tell the two apart.
-///
-/// Nor may it contain a non-ASCII character, which is not one byte and so is
-/// not one Tiger character either.
+/// All other uses of `\` are illegal, and so are a bare newline and a
+/// character that is not ASCII. The newline is checked here, not in the
+/// lexer, which cannot tell it from one in a `\f···f\` run.
 pub fn apply_string_escapes(raw: &str) -> Result<Vec<u8>, EscapeError> {
     let mut out = Vec::with_capacity(raw.len());
     let mut chars = raw.char_indices().peekable();
 
     while let Some((offset, c)) = chars.next() {
-        // The one place a position is attached to an error: whatever goes
-        // wrong below is reported at the character that opened it, which for
-        // an escape is its backslash. The readers carry no offsets at all.
+        // an error is at the character that opened it: for an escape, its
+        // backslash
         let at = |kind| EscapeError { offset, kind };
 
         match c {
@@ -82,8 +60,8 @@ pub fn apply_string_escapes(raw: &str) -> Result<Vec<u8>, EscapeError> {
     Ok(out)
 }
 
-/// Reads one escape, its backslash already consumed, and returns the byte it
-/// denotes -- or `None` for `\f···f\`, which denotes nothing at all.
+/// One escape, after its backslash: the byte it denotes, or `None` for
+/// `\f···f\`.
 fn escape(chars: &mut Chars<'_>) -> Result<Option<u8>, EscapeErrorKind> {
     let (_, escape) = chars.next().ok_or(IncompleteEscape)?;
 
@@ -104,10 +82,8 @@ fn escape(chars: &mut Chars<'_>) -> Result<Option<u8>, EscapeErrorKind> {
     Ok(Some(byte))
 }
 
-/// Reads the `c` of a `\^c`, and returns the control character it names.
-///
-/// The printable range `@A-Z[\]^_` maps onto the codes `0x00..=0x1f`, so the
-/// result is ASCII whichever character of it `c` is.
+/// The control character that the `c` of a `\^c` names: `@A-Z[\]^_` map
+/// onto `0x00..=0x1f`.
 fn control_escape(chars: &mut Chars<'_>) -> Result<u8, EscapeErrorKind> {
     match chars.next().ok_or(IncompleteEscape)? {
         (_, c @ '@'..='_') => Ok(c as u8 - b'@'),
@@ -142,8 +118,6 @@ fn decimal_escape(
 
 /// Reads the rest of a `\f···f\`, whose opening backslash and first
 /// formatting character are already consumed.
-///
-/// The run stands for nothing, and is how a literal spans several lines.
 fn formatting_escape(chars: &mut Chars<'_>) -> Result<(), EscapeErrorKind> {
     while let Some(&(_, c)) = chars.peek() {
         if !is_formatting(c) {
@@ -158,13 +132,8 @@ fn formatting_escape(chars: &mut Chars<'_>) -> Result<(), EscapeErrorKind> {
     }
 }
 
-/// A byte string spelled the way Tiger source spells it: a quoted literal in
-/// which everything but a printable character is written with the escape that
-/// denotes it.
-///
-/// The inverse of [`apply_string_escapes`], and it exists because a
-/// diagnostic cannot show a byte string as it stands. `Display for Token` is
-/// this, so a parse error names a literal in the syntax it was written in.
+/// A byte string as a Tiger literal, with an escape for each byte that is
+/// not printable: the inverse of [`apply_string_escapes`], for diagnostics.
 ///
 /// ```
 /// use tiger_ast::string_escapes::Literal;
@@ -184,9 +153,8 @@ impl fmt::Display for Literal<'_> {
                 b'"' => f.write_str("\\\"")?,
                 b'\\' => f.write_str("\\\\")?,
                 0x20..=0x7e => write!(f, "{}", char::from(byte))?,
-                // Everything unprintable: the control codes, which a literal
-                // may well contain, and -- since a byte string can hold a
-                // byte no literal could -- anything above `MAX_CODE` too.
+                // the control codes, and the bytes above `MAX_CODE`, which
+                // no literal holds
                 byte => write!(f, "\\{byte:03}")?,
             }
         }
@@ -195,30 +163,21 @@ impl fmt::Display for Literal<'_> {
     }
 }
 
-/// Something wrong with the content of a string literal.
-///
-/// `offset` locates it *within that content*, as a byte offset from the first
-/// character after the opening quote. The lexer adds the position of the
-/// literal itself to get an offset into the whole input; see
-/// [`BadStringEscape`](crate::lexer::LexicalError::BadStringEscape).
+/// An error in the content of a literal, at the byte `offset` from the
+/// first character after the opening quote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EscapeError {
     pub offset: usize,
     pub kind: EscapeErrorKind,
 }
 
-/// What was wrong, with no position attached.
-///
-/// The [`fmt::Display`] text of each of these is one clause naming the fault
-/// and nothing else, so that a caller can compose it into a diagnostic of its
-/// own. What to do about the fault is on the variant here instead.
+/// Each message is one clause, for a caller to put in a diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EscapeErrorKind {
     /// A newline that is not part of a `\f···f\` escape. Write `\n` for a
     /// newline in the value, or `\` ... `\` to span lines in the source.
     NewlineInLiteral,
-    /// A character that is not one byte, and so is not one Tiger character.
-    /// There is no way to write it: Tiger's alphabet stops at [`MAX_CODE`].
+    /// A character that is not ASCII, so not a Tiger character.
     NonAsciiCharacter(char),
     /// A `\` with nothing after it.
     IncompleteEscape,
@@ -299,8 +258,7 @@ mod tests {
 
     #[test]
     fn a_character_code_stops_at_ascii() {
-        // Tiger has no character that is not ASCII, so there is no byte above
-        // 127 for a literal to name -- not even the long way round.
+        // Tiger has no character above 127, so no escape names one
         assert_eq!(escapes(r"\128"), Err(CodeOutOfRange(128)));
         assert_eq!(escapes(r"\233"), Err(CodeOutOfRange(233)));
         assert_eq!(escapes(r"\255"), Err(CodeOutOfRange(255)));

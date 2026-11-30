@@ -5,26 +5,16 @@ use crate::ast::{
 use crate::lexer::LexicalError;
 use crate::token::Token;
 
-// Tiger is lexed by Logos (see src/lexer.rs), not by LALRPOP: comments nest,
-// which no regular expression can match, and a grammar cannot mix its own
-// tokenizer with an external one. Whitespace and comments are dropped by the
-// lexer, so no token below stands for them -- a comment is simply absent from
-// the stream this grammar sees.
 grammar<'input>;
 
 extern {
     type Location = usize;
     type Error = LexicalError;
 
-    // One terminal per token the lexer produces. The name on the left is only
-    // a name -- with a custom lexer LALRPOP matches nothing itself, and the
-    // pattern on the right is what a token is tested against. A token whose
-    // spelling is fixed is named after the source text it stands for, so that
-    // a production reads like Tiger; one whose text varies is named for its
-    // kind, `<kind>_lit` for a literal, keeping it clear of the source word
-    // `string`, which is a predefined type name and so an identifier.
+    // A token of fixed text is named by its text; one whose text varies by
+    // its kind, `_lit` for a literal, since `string` is an identifier.
     enum Token<'input> {
-        // Literals and identifiers: the text varies, so the token carries it.
+        // Literals and identifiers.
         "string_lit" => Token::Str(<Vec<u8>>),
         "int_lit"    => Token::Int(<i64>),
         "id"         => Token::ID(<&'input str>),
@@ -78,7 +68,6 @@ extern {
 }
 
 // Comma-separated items, allowing an empty list but no trailing comma.
-// useful comma separated macro for function call arguments and records
 Comma<T>: Vec<T> = {
     => Vec::new(),
     <mut v:(<T> ",")*> <e:T> => {
@@ -134,10 +123,8 @@ MulExp = Tier<MulOp, MulExp, Term>;
 AddExp = Tier<AddOp, AddExp, MulExp>;
 CompareExp = Tier<CompareOp, AddExp, AddExp>;
 
-// `&` and `|` have no opcode: they short-circuit, so they are rewritten into
-// the `if` they abbreviate (Tiger manual, A.3). `a & b` is `if a then b else
-// 0` and `a | b` is `if a then 1 else b`. The `if` is placed on the operator,
-// the only source text it stands for, and the constant has no position.
+// `&` and `|` short-circuit, so they become the `if` they abbreviate
+// (Tiger manual, A.3), placed on the operator.
 AndTier<Left,Right>: Expr = {
     <a:Left> <pos:@L> "&" <b:Right> =>
         Expr::If {
@@ -163,7 +150,8 @@ OrTier<Left,Right>: Expr = {
 AndExp = AndTier<AndExp, CompareExp>;
 OrExp = OrTier<OrExp, AndExp>;
 
-// a simple array to pack the start of the name, the name and the expression
+// `id [ e ]`, which starts both a subscript and an array creation: one rule
+// for both lets the parser wait for `of`.
 SimpleArray: (Pos, &'input str, Expr) = {
     <pos:@L> <name:"id"> "[" <e:Exp> "]" => (pos, name, e),
 };
@@ -353,9 +341,7 @@ pub Exp: Expr = {
     OpenExp,
 };
 
-// left values definition, simple var "id" needs to be defined separately for
-// resolving conflict between id [ ] of and  lvalue [ ]. Every layer of an
-// lvalue is placed on its first name, where `pos` is taken.
+// An lvalue. Every layer of it is placed on its first name.
 Var: Var = {
     <pos:@L> <name:"id"> => Var::Simple(name.to_owned(), pos),
     CompoundVar,
@@ -380,7 +366,6 @@ CompoundVar: Var = {
        Var::Subscript(Box::new(arr), Box::new(e), pos),
 };
 
-// Record construction initializes fields with expressions
 RecordEntry: Entry = {
     <pos:@L> <name:"id"> "=" <value:Exp> => Entry {
         id: name.to_owned(),
@@ -389,7 +374,6 @@ RecordEntry: Entry = {
     },
 };
 
-// general primary term
 Term: Expr = {
     Literal,
     Let,
@@ -408,10 +392,8 @@ Term: Expr = {
 
     Call,
 
-    // var itself is also an expression
     <v:Var> => Expr::Var(v),
 
-    // record expressions
     <pos:@L> <name:"id"> "{" <entries:Comma<RecordEntry>> "}" =>
         Expr::Record {
             type_id: name.to_owned(),

@@ -8,16 +8,9 @@ use logos::Logos;
 use crate::lexer::{LexicalError, skip_comment, string};
 use crate::string_escapes::Literal;
 
-/// A Tiger token.
-///
-/// A literal owns its bytes, since escape processing has to build them anyway.
-/// An identifier borrows its name from the source instead, which is what the
-/// `'input` lifetime is: the token lives no longer than the text it was read
-/// from.
-///
-/// Whitespace is ASCII only: a character Unicode happens to call blank is not
-/// one of Tiger's, and silently skipping it would hide it from
-/// [`LexicalError::UnexpectedChar`].
+/// A Tiger token. An identifier borrows its name from the source; a literal
+/// owns the bytes that its escapes make. Whitespace is ASCII only, so that a
+/// Unicode blank is an unexpected character.
 #[derive(Logos, Debug, Clone, PartialEq, Eq)]
 #[logos(error(LexicalError, LexicalError::unexpected))]
 #[logos(skip r"[ \t\n\r\x0C]+")]
