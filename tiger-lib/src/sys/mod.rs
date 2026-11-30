@@ -1,14 +1,5 @@
-//! What the ABI layer needs from the platform, one backend for each: the
-//! console (standard output, buffered, and standard input), standard
-//! error, the end of the process, memory for the arena, and the slot that
-//! holds the running program's runtime.
-//!
-//! - [`host`], with the feature `std`: Rust's standard library, for the
-//!   64-bit hosts;
-//! - [`spim`], without it: SPIM's system calls, through `spim/sys.s`, for
-//!   MIPS32 on SPIM.
-//!
-//! Both are trusted, like the layer above.
+//! What the ABI layer needs from the platform, a backend for each. They are
+//! trusted, like the layer above.
 
 #[cfg(feature = "std")]
 mod host;

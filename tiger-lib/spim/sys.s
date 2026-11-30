@@ -1,23 +1,16 @@
-# The system layer of the Tiger runtime on SPIM, as `sysspim.s` is for the
-# C runtime: the program's `main`, SPIM's system calls for
-# `src/sys/spim.rs`, and the functions of a C library that compiled code
-# calls.  It goes, as it is, into the one file that SPIM loads, with the
-# compiled program and the runtime.
+# The system layer of the Tiger runtime on SPIM: the program's main, SPIM's
+# system calls, and the functions of a C library that compiled code calls.
 #
-# SPIM runs with -delayed_branches, as the code that LLVM compiles needs,
-# so each branch and jump here fills its delay slot.  The functions follow
-# the o32 calling convention, and use only $v0, $t0, $t1 and the argument
-# registers ($sp too in main).
+# SPIM runs with -delayed_branches, so each branch and jump fills its delay
+# slot.  The functions follow the o32 calling convention, and use only $v0,
+# $t0, $t1 and the argument registers ($sp too in main).
 
 	.text
 
-# The program's main, which SPIM's start-up code calls (`jal main`).  That
-# code leaves $sp after the words of argc, argv and the environment, which
-# makes it 8-byte aligned or not, by the number of environment variables;
-# the o32 convention, which LLVM's code takes for granted, needs 8.  So
-# main aligns $sp down to 8 bytes, makes the argument area of 16 bytes that
-# the convention gives a callee, and calls the runtime's entry, which runs
-# the compiled program and does not return.
+# SPIM's start-up code calls main with $sp aligned to 8 bytes or not, by
+# the number of environment variables; the o32 convention needs 8.  main
+# aligns $sp, makes the callee's argument area of 16 bytes, and calls the
+# runtime's entry, which does not return.
 	.globl	main
 main:
 	srl	$sp, $sp, 3

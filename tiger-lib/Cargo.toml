@@ -3,28 +3,24 @@ name = "tiger-lib"
 version = "0.1.0"
 authors = ["Pusen Yi"]
 edition = "2024"
-description = "The Tiger runtime library, verified against the runtime's contract in tiger-opt"
+description = "The Tiger runtime library, verified with Verus"
 
 [lib]
-# An rlib for Rust programs (the tests, and the JIT tests of tiger-codegen),
-# and a staticlib to link into compiled programs, built with `entry`.
+# an rlib for Rust programs, and a staticlib for compiled programs
 crate-type = ["rlib", "staticlib"]
 
 [features]
 default = ["std"]
-# The host's backend, on Rust's standard library.  Without it the crate is
-# `no_std` (with `alloc`), with the backend for MIPS32 on SPIM.
+# the host's backend; without it, the crate is `no_std`, for SPIM
 std = ["vstd/std", "tiger-opt/std"]
-# Export the program's `main`, which runs the compiled module's
-# `tiger_main`.
+# the program's entry
 entry = []
 
 [dependencies]
-# Only for the specifications the functions are verified against.
 tiger-opt = { path = "../tiger-opt", default-features = false }
 
 [dependencies.vstd]
-# Must match the Verus release in nix/flake.nix.
+# the Verus release in nix/flake.nix
 version = "=0.0.0-2026-10-25-0158"
 # its `std` comes with this crate's
 default-features = false

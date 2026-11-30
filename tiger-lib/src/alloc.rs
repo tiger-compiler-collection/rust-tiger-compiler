@@ -1,15 +1,5 @@
-//! The functions that make records and arrays: `alloc_record`,
-//! `init_array` and `init_array_ptr`.
-//!
-//! What is verified here is what they decide: a fault `NegativeSize` for
-//! an array of negative length, the bytes the new block takes (a word per
-//! value and at least one for a record, the length word and a word per
-//! element for an array), computed where they cannot overflow before they
-//! are compared with the room, and the room left.  Each function returns
-//! the room left; the block itself is what the contract says
-//! (`lir::fresh_words`, `lir::array_words`), which the layer below places
-//! at the next block: `n` words that the caller then writes for a record,
-//! the length and then `n` copies of the value for an array.
+//! `alloc_record`, `init_array` and `init_array_ptr`: their checks, and
+//! the room left after their blocks. [`abi`](crate::abi) makes the blocks.
 use crate::contract::*;
 #[allow(unused_imports)] // used only in specifications and proofs
 use tiger_opt::ir::*;

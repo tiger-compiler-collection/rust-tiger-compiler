@@ -46,7 +46,6 @@ pub fn write_error(bytes: &[u8]) {
     let _ = std::io::stderr().write_all(bytes);
 }
 
-/// End the process with code `code`.
 pub fn exit(code: i32) -> ! {
     process::exit(code)
 }

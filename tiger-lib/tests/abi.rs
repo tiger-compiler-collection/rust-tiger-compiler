@@ -1,9 +1,5 @@
-//! The exports of the ABI layer in one process, called as compiled code
-//! calls them.  Each test starts a runtime on its own thread, with input
-//! and output in memory, and reads the objects that the exports make as
-//! the layout says, independently of the layer: a string is its length,
-//! then its characters; an array is its length, then its elements; every
-//! object is word-aligned.  How a program ends is in `tests/stop.rs`.
+//! The exports, called as compiled code calls them, on objects read as the
+//! ABI lays them out.
 use std::ptr;
 use std::slice;
 
@@ -255,9 +251,6 @@ fn start_checks_its_cap_and_its_thread() {
     assert_eq!(out, b"again");
 }
 
-/// The fault codes are the positions in the declaration of `Fault`, as
-/// the emitter's `fault_code` gives them, and each fault has a message of
-/// its own.
 #[test]
 fn faults_have_their_codes_and_messages() {
     use tiger_opt::sem::Fault::*;

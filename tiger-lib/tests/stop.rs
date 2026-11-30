@@ -1,18 +1,5 @@
-//! How a program ends, in child processes.  This test has no harness: the
-//! binary runs again with `TIGER_ABI_CHILD` set to the number of a case,
-//! and the child starts a runtime on standard output and input and calls
-//! the exports until the program ends.  The parent checks the exit code,
-//! standard output and standard error:
-//!
-//! - a fault, a fault of a runtime function, and no room: the output so
-//!   far, then `tiger: <message>` on standard error (after the output, on
-//!   one pipe), code 1;
-//! - `exit(i)`: the output so far, and code `i` as the OS keeps it;
-//! - the room each new object takes, exactly and one byte short; the
-//!   arena of twice the cap holds every object that the room allows;
-//! - `run`: code 0 when `main` returns, with the output flushed; code 1
-//!   before `main` for a negative cap;
-//! - internal errors abort.
+//! How a program ends. Each case runs in a child, which calls the exports
+//! until the program ends; the parent checks its code, output and errors.
 use std::env;
 use std::io::{Read, Write};
 use std::process::{self, Command, Stdio};
@@ -347,7 +334,6 @@ fn read_all(r: &mut impl Read) -> String {
     s
 }
 
-/// Run case `i` in a child.
 fn spawn(i: usize, c: &Case) -> End {
     let mut cmd = Command::new(env::current_exe().unwrap());
     cmd.env(CHILD, i.to_string()).stdin(Stdio::piped());

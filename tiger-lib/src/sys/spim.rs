@@ -1,10 +1,4 @@
-//! MIPS32 on SPIM, through SPIM's system calls. The calls themselves are in
-//! `spim/sys.s`, which goes with the compiled program and this runtime into
-//! the one file that SPIM loads.
-//!
-//! A program on SPIM has one thread, so the runtime's slot is a global.
-//! Memory comes from `sbrk`: the arena once, at the start, and then the
-//! runtime's own temporary vectors, from a heap that grows after it.
+//! SPIM, through its system calls in `spim/sys.s`.
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::{Cell, RefCell};
@@ -35,7 +29,6 @@ fn write_all(fd: u32, mut bytes: &[u8]) {
     }
 }
 
-/// The size of the buffer of standard output.
 const BUFFER: usize = 512;
 
 /// Standard output, buffered, and standard input.
@@ -85,7 +78,6 @@ pub fn write_error(bytes: &[u8]) {
     write_all(2, bytes);
 }
 
-/// End the program with code `code`.
 pub fn exit(code: i32) -> ! {
     // SAFETY: a system call.
     unsafe { spim_exit2(code) }
@@ -107,7 +99,6 @@ fn sbrk(size: usize, align: usize) -> Option<*mut u8> {
     (p != 0 && p != usize::MAX).then(|| p.next_multiple_of(align) as *mut u8)
 }
 
-/// Reserve `size` bytes aligned to `align`.
 pub fn reserve(size: usize, align: usize) -> Option<*mut u8> {
     sbrk(size, align)
 }
@@ -127,7 +118,8 @@ unsafe impl<T> Sync for Single<T> {}
 
 static RUNTIME: Single<RefCell<Option<Runtime>>> = Single(RefCell::new(None));
 
-/// Run `f` on the slot of the runtime.
+/// Run `f` on the slot of the runtime: a global, since a program on SPIM
+/// has one thread.
 pub fn with_runtime<R>(f: impl FnOnce(&mut Option<Runtime>) -> R) -> R {
     f(&mut RUNTIME.0.borrow_mut())
 }
@@ -138,12 +130,11 @@ pub fn with_runtime<R>(f: impl FnOnce(&mut Option<Runtime>) -> R) -> R {
 const CHUNK: usize = 16 << 10;
 
 /// The heap of the vectors that the verified functions build: a region of
-/// `sbrk`'s memory, from which blocks are taken in order. The vectors are
-/// temporaries: each export makes a few, copies its result into the arena
-/// and drops them all before it returns. So once no block is live the heap
-/// starts again from the start of the region, which is then only as large
-/// as one call needs at once (`tiger_codegen::spim` counts on this for
-/// SPIM's `-ldata`). The last block is freed, and grows, in place.
+/// `sbrk`'s memory after the arena, from which blocks are taken in order.
+/// The vectors are temporaries: each export drops them all before it
+/// returns. So once no block is live the heap starts again, and the region
+/// is only as large as one call needs at once (`tiger_codegen::spim`
+/// counts on this). The last block is freed, and grows, in place.
 struct Heap {
     /// The region is `base..end`; its free bytes are `top..end`.
     base: Cell<usize>,

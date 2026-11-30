@@ -1,8 +1,5 @@
-//! Executable checks of the runtime library against the manual (A.4),
-//! read independently of `tiger-opt`'s specification: the string functions
-//! against Rust's slices (whose order is the lexicographic order of
-//! unsigned bytes, a proper prefix first), the room each new object takes,
-//! and standard output and input kept in memory.
+//! The runtime's functions against the manual (A.4), read independently of
+//! the contract.
 use tiger_lib::alloc::{alloc_record, init_array, init_array_ptr};
 use tiger_lib::contract::Stop;
 use tiger_lib::io::{exit, flush, getchar, print, Io};
@@ -48,6 +45,7 @@ fn string_functions_match_the_manual() {
         assert_eq!(ord(&a), a.first().map_or(-1, |&c| c as i64));
         assert_eq!(size(&a, w), a.len() as i64);
         assert_eq!(string_eq(&a, &b), (a == b) as i64);
+        // Rust's order of slices of unsigned bytes, a proper prefix first
         let order = match a.cmp(&b) {
             std::cmp::Ordering::Less => -1,
             std::cmp::Ordering::Equal => 0,

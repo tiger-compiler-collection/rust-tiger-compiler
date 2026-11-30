@@ -1,14 +1,5 @@
-//! The functions on strings and integers: `ord`, `chr`, `size`,
-//! `substring`, `concat`, `not`, and the comparisons `string_eq` and
-//! `string_cmp` that compiled code calls for `=`, `<>`, `<`, `<=`, `>`
-//! and `>=` on strings.
-//!
-//! A string argument is a slice of its characters.  A function that makes
-//! a string checks its arguments first, as the contract does, then the
-//! room: it computes the bytes the string takes (`string_bytes`) where they
-//! cannot overflow, before it makes the string.  Indices are compared in
-//! wider integers, so `substring(s, i, n)` with `i + n` beyond `i64` is a
-//! fault, not an overflow.
+//! The functions on strings and integers, and the comparisons of strings.
+//! A string argument is a slice of its characters.
 use crate::contract::*;
 use rust_alloc::vec;
 use rust_alloc::vec::Vec;

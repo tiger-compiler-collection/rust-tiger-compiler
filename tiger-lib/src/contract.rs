@@ -1,6 +1,5 @@
 //! How the result of a runtime function is stated against the runtime's
-//! contract (`tiger_opt::lir::rt_contract`): it returns an integer or a new
-//! string, makes a block, or stops the program (`Stop`).
+//! contract, `tiger_opt::lir::rt_contract`.
 #[allow(unused_imports)] // used only in specifications and proofs
 use rust_alloc::vec::Vec;
 use tiger_opt::lir::*;

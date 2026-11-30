@@ -1,14 +1,5 @@
-//! The functions that deal with the outside world: `print`, `flush`,
-//! `getchar` and `exit`.
-//!
-//! They work through `Io`, a handle on standard output and input whose
-//! primitives are trusted: they are `external_body`, their specifications
-//! say what they do to the model's outside world (`io_world`: the events
-//! so far and the input not read yet), and their bodies, plain Rust, do
-//! it.  The buffering policy of `RUNTIME_SPEC.md` §6 is inside them and
-//! not in the specifications, since the trace has only the events:
-//! reading input flushes the output first, and `sync` flushes it without
-//! an event, for the layer below to call before the program ends.
+//! `print`, `flush`, `getchar` and `exit`, through the trusted primitives
+//! of `Io`.
 use crate::contract::*;
 use crate::sys::Console;
 use rust_alloc::vec::Vec;
@@ -25,8 +16,7 @@ use vstd::prelude::*;
     reason = "SPIM's console has its buffer; a program has one `Io`"
 )]
 enum Backend {
-    /// The program's standard output, buffered, and standard input, as the
-    /// platform provides them (`sys`).
+    /// Standard output, buffered, and standard input.
     Console(Console),
     /// Output kept in memory, and a given input: for tests.
     Memory {
@@ -38,7 +28,9 @@ enum Backend {
 
 verus! {
 
-/// A handle on standard output and input.
+/// A handle on standard output and input. Its primitives are trusted:
+/// their bodies do to the outside world what their specifications say.
+/// They also buffer the output, which the trace does not see.
 #[verifier::external_body]
 pub struct Io {
     backend: Backend,
@@ -92,8 +84,7 @@ impl Io {
         self.sync();
     }
 
-    /// Flush standard output without an event: what the runtime does
-    /// before it ends the program, by its buffering policy.
+    /// Flush standard output without an event, before the program ends.
     #[verifier::external_body]
     pub fn sync(&mut self)
         ensures

@@ -1,50 +1,6 @@
-//! The ABI layer: the runtime functions as compiled code calls them, on
-//! objects in native memory, and the entry that runs a compiled program
-//! (`RUNTIME_SPEC.md` §2).  It is plain Rust, outside the proofs, and part
-//! of the trusted base, like the platform's backend below it ([`sys`]).
-//! It serves both word sizes: a word, and a Tiger integer, is an [`Int`],
-//! `i64` on a 64-bit host and `i32` on MIPS32 (SPIM).
-//!
-//! Each export `tiger_lib_<f>` reads its arguments, calls the verified
-//! function, and then places the new object and keeps the room left, or
-//! ends the program as the `Stop` says.  The layout of objects:
-//!
-//! - a string: its length as an `Int`, then its characters; a null pointer
-//!   (`nil`) reads as the empty string;
-//! - a record: a word for each field, and at least one word;
-//! - an array: its length, then a word for each element.
-//!
-//! Objects are word-aligned.  A string literal is a constant that the
-//! emitter makes with the same layout.  New objects come from an arena of
-//! twice the cap, reserved once.  The room counts a string's length word
-//! and its characters, but not the padding after them, which is shorter
-//! than the length word; so the arena never fills up before the room runs
-//! out.  The arena does not move and is not freed while the program runs,
-//! so the pointers into it stay valid.
-//!
-//! The runtime's state (`Io`, the room and the arena) is in the platform's
-//! slot: one for each thread on a host, so that tests can run programs on
-//! several threads at once, and one global on SPIM.
-//!
-//! How a program ends:
-//!
-//! - a fault (`tiger_lib_fault`, or a fault of a runtime function) or no
-//!   room: flush standard output, write a message to standard error, and
-//!   exit with code 1;
-//! - `exit(i)`: flush, and exit with code `i as i32`; the OS keeps only
-//!   part of it (`RUNTIME_SPEC.md` §6);
-//! - `main` returns: flush, and exit with code 0 (`run`).
-//!
-//! An internal error, such as a call when no runtime is running, a full
-//! arena or an unknown fault code, is a bug in the compiler or in this
-//! layer: it writes a message and aborts.  The messages are built without
-//! `core::fmt`, which would make the runtime on SPIM much larger.
-//!
-//! With the feature `entry`, the crate also exports the program's entry:
-//! C's `main` on a host; on SPIM, `tiger_lib_start`, which `main` in
-//! `spim/sys.s` calls.  It runs `tiger_main` with the cap `tiger_heap_cap`,
-//! both from the compiled module.  This is a feature so that the Rust
-//! programs that link the crate, such as its tests, keep their own `main`.
+//! The runtime functions as compiled code calls them, on objects in native
+//! memory, and the entry that runs a compiled program. This layer is plain
+//! Rust, outside the proofs.
 #![allow(
     clippy::unnecessary_cast,
     reason = "`Int` is `i64` on a 64-bit host, and `i32` on MIPS32"
@@ -68,13 +24,11 @@ pub type Int = i64;
 #[cfg(target_pointer_width = "32")]
 pub type Int = i32;
 
-/// The width of integers and pointers.
 #[cfg(target_pointer_width = "64")]
 const W: Width = Width::W64;
 #[cfg(target_pointer_width = "32")]
 const W: Width = Width::W32;
 
-/// The bytes of a word.
 const WORD: usize = size_of::<Int>();
 
 // ===== messages =============================================================
@@ -86,7 +40,8 @@ pub(crate) enum Piece<'a> {
     Int(i64),
 }
 
-/// A line for standard error, cut at its capacity.
+/// A line for standard error, cut at its capacity. It is built without
+/// `core::fmt`, which would make the runtime on SPIM much larger.
 struct Line {
     buf: [u8; 192],
     len: usize,
@@ -163,8 +118,7 @@ fn report(prefix: &str, pieces: &[Piece]) {
 
 // ===== faults ===============================================================
 
-/// The faults by their code, the argument of `tiger_lib_fault`: the order
-/// of their declaration in `sem::Fault`, as the emitter numbers them.
+/// The faults by their code, the argument of `tiger_lib_fault`.
 pub const FAULTS: [Fault; 7] = [
     Fault::DivByZero,
     Fault::Overflow,
@@ -175,7 +129,6 @@ pub const FAULTS: [Fault; 7] = [
     Fault::NegativeSize,
 ];
 
-/// The message for a program that ends with the fault `f`.
 pub fn fault_message(f: Fault) -> &'static str {
     match f {
         Fault::DivByZero => "division by zero",
@@ -188,7 +141,6 @@ pub fn fault_message(f: Fault) -> &'static str {
     }
 }
 
-/// The message for a program that runs out of room.
 pub const OUT_OF_MEMORY: &str = "out of memory";
 
 /// End the program with an error: write `tiger: <msg>` to standard error,
@@ -211,7 +163,10 @@ fn no_runtime() -> ! {
 // ===== the arena ============================================================
 
 /// Where new objects go: `size` bytes from `base`, of which the first
-/// `used` are taken.
+/// `used` are taken. It does not move while the program runs.
+///
+/// Its size is twice the cap: the room does not count the padding after a
+/// string, which is shorter than the string's length word.
 struct Arena {
     base: *mut u8,
     size: usize,
@@ -219,7 +174,6 @@ struct Arena {
 }
 
 impl Arena {
-    /// Reserve `size` bytes, word-aligned.
     fn reserve(size: usize) -> Option<Arena> {
         let size = size.max(WORD);
         let base = sys::reserve(size, WORD)?;
@@ -307,14 +261,10 @@ fn end(s: Stop) -> ! {
     }
 }
 
-/// Why a runtime does not start.
 #[derive(Debug, PartialEq, Eq)]
 pub enum StartError {
-    /// The cap is negative.
     Cap(i64),
-    /// The arena for this cap cannot be reserved.
     Reserve(i64),
-    /// A runtime is running on this thread already.
     Running,
 }
 
@@ -639,6 +589,8 @@ pub extern "C" fn tiger_lib_fault(code: i32) -> ! {
 
 // ===== the entry ============================================================
 
+// a feature, so that the Rust programs that link the crate keep their own
+// `main`
 #[cfg(feature = "entry")]
 mod entry {
     use super::Int;
@@ -646,7 +598,6 @@ mod entry {
     unsafe extern "C" {
         /// The cap of the heap in bytes, from the compiled module.
         safe static tiger_heap_cap: Int;
-        /// The compiled main.
         fn tiger_main();
     }
 
@@ -661,8 +612,8 @@ mod entry {
         unsafe { super::run(tiger_heap_cap as i64, tiger_main) }
     }
 
-    /// The entry on SPIM, which `main` in `spim/sys.s` calls once the
-    /// stack is aligned: run the compiled program.
+    /// The entry on SPIM, which `main` in `spim/sys.s` calls once it has
+    /// aligned the stack.
     #[cfg(not(feature = "std"))]
     #[unsafe(no_mangle)]
     extern "C" fn tiger_lib_start() -> ! {
