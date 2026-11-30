@@ -1,7 +1,4 @@
-//! The modules that the emitter makes: LLVM's verifier accepts the module
-//! of each random program, for both word sizes. The parts of a module that
-//! the runtime depends on are as `RUNTIME_SPEC.md` gives them, and so is
-//! the object file of a module for the host's target.
+//! The modules and the object files that the emitter makes.
 
 use std::fs;
 use std::path::Path;
@@ -28,7 +25,6 @@ fn program(main: Stm) -> Prog {
     }
 }
 
-/// The module of `lp`, as text.
 fn text(lp: &LProg, w: Width) -> String {
     let cx = Context::create();
     let module = emit(&cx, lp, w, "t").unwrap_or_else(|e| panic!("{e}"));
@@ -56,9 +52,6 @@ fn the_modules_of_random_programs_verify() {
     }
 }
 
-/// `main` calls function 0 on `7` and literal 0, then compares two equal
-/// literals and prints one. Function 0 divides its first parameter by
-/// itself.
 fn small() -> Prog {
     let f = Fun {
         params: vec![Dst::Int(0), Dst::Ptr(0)],
@@ -91,8 +84,7 @@ fn a_module_has_the_symbols_and_the_layout_of_the_abi() {
     };
     let lp = compile(&[], small(), trap(Width::W64)).unwrap();
     let t = text(&lp, Width::W64);
-    // a literal: its length in a word, then its characters, aligned to a
-    // word; not `unnamed_addr`, so that LLVM does not merge equal ones
+    // not `unnamed_addr`, so that LLVM does not merge equal literals
     let lit = "@str.0 = private constant { i64, [2 x i8] } \
                { i64 2, [2 x i8] c\"ab\" }, align 8";
     assert!(t.contains(lit), "{t}");
@@ -117,7 +109,6 @@ fn a_module_has_the_symbols_and_the_layout_of_the_abi() {
     assert!(t.contains("define internal i32 @tiger_fn_0(i32 %0, ptr %1)"));
 }
 
-/// A program of LIR whose main graph is one block.
 fn one_block(instrs: Vec<Instr>, term: Term) -> LProg {
     LProg {
         strs: vec![],
@@ -180,7 +171,7 @@ fn a_module_for_the_host_has_its_triple_its_layout_and_a_heap_cap() {
     assert!(text.contains(triple), "{text}");
     // Mach-O's mangling, which puts `_` before each symbol
     assert!(text.contains("target datalayout = \"e-m:o-"), "{text}");
-    // 512 MiB, which the runtime's entry reads as an `i64`
+    // 512 MiB
     let cap = "@tiger_heap_cap = constant i64 536870912, align 8";
     assert!(text.contains(cap), "{text}");
 

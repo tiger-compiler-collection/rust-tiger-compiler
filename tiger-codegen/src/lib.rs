@@ -1,10 +1,5 @@
-//! The emitter: it writes a program of LIR (`tiger_opt::lir`) as a module
-//! of LLVM IR.
-//!
-//! The emitter is not verified, so it is part of the trusted base. Each LIR
-//! instruction becomes the fixed short sequence of LLVM instructions that
-//! its comment in `tiger_opt::lir` gives. The emitter does no optimisation.
-//! The module `target` makes object files and executables of a module.
+//! LLVM IR from LIR. The emitter is not verified, so it does no more than
+//! write each instruction as the LLVM code that `tiger_opt::lir` gives.
 
 pub mod spim;
 pub mod target;
@@ -40,22 +35,19 @@ use tiger_opt::sem::{Fault, Width};
 
 // ===== symbols ==============================================================
 
-/// The compiled main statement. The entry of the runtime calls it.
+/// The main statement, which the runtime's entry calls.
 pub const MAIN: &str = "tiger_main";
 
-/// The error handler of the runtime. It does not return.
+/// The runtime's error handler. It does not return.
 pub const FAULT: &str = "tiger_lib_fault";
 
-/// The cap of the heap in bytes. The module exports it, and the entry of
-/// the runtime reads it.
+/// The cap of the heap in bytes, which the runtime's entry reads.
 pub const HEAP_CAP: &str = "tiger_heap_cap";
 
-/// The symbol of function `k` of the program.
 pub fn fun_symbol(k: usize) -> String {
     format!("tiger_fn_{k}")
 }
 
-/// The symbol of a function of the runtime.
 pub fn rt_symbol(f: LRt) -> &'static str {
     match f {
         LRt::Sys(Sys::Print) => "tiger_lib_print",
@@ -76,8 +68,7 @@ pub fn rt_symbol(f: LRt) -> &'static str {
     }
 }
 
-/// The code that the error handler gets for a fault: the position of the
-/// fault in the declaration of `Fault`.
+/// The code that the error handler gets: the position of `f` in `Fault`.
 pub fn fault_code(f: Fault) -> i32 {
     match f {
         Fault::DivByZero => 0,
@@ -92,24 +83,17 @@ pub fn fault_code(f: Fault) -> i32 {
 
 // ===== errors ===============================================================
 
-/// Why the emitter stops.
 #[derive(Debug)]
 pub enum Error {
-    /// The program is not well-formed: it names a block, a function or a
-    /// literal that does not exist, or an operand has the wrong sort.
+    /// The LIR names a block, a function or a literal that does not exist,
+    /// or has an operand of the wrong sort.
     Malformed(String),
-    /// The LLVM builder failed.
     Builder(BuilderError),
-    /// The LLVM verifier rejects the module.
     Verify(String),
-    /// The cap of the heap is negative, or not below `2^(W-1)` bytes, or
-    /// it needs more memory than SPIM has.
+    /// Negative, not below `2^(W-1)` bytes, or more than SPIM has room for.
     HeapCap(i64),
-    /// LLVM has no machine for the target, or cannot write the output.
     Target(String),
-    /// The linker fails, or there is none for the target.
     Link(String),
-    /// LLVM's assembly has what the file for SPIM cannot take (`spim`).
     Spim(String),
 }
 
@@ -164,8 +148,6 @@ fn dst_sort(d: &LDst) -> Sort {
     }
 }
 
-/// The parameters and the result of a function of the runtime, as
-/// `RUNTIME_SPEC.md` declares them.
 fn rt_sig(f: LRt) -> (Vec<Sort>, Option<Sort>) {
     use Sort::*;
     match f {
@@ -189,18 +171,8 @@ fn rt_sig(f: LRt) -> (Vec<Sort>, Option<Sort>) {
 
 // ===== the emitter ==========================================================
 
-/// Emit `lp` as a module of LLVM IR for words of `w` bits, and verify the
-/// module.
-///
-/// The module has:
-/// - each string literal as a private constant, laid out as the runtime
-///   lays out a string: a length word, then the characters;
-/// - each function `k` as `tiger_fn_k`, with internal linkage;
-/// - the main statement as `void tiger_main()`;
-/// - a declaration of each runtime function that the code calls.
-///
-/// The module has no target triple, no data layout and no cap of the heap.
-/// The caller sets them for its target ([`configure`], [`add_heap_cap`]).
+/// The module of `lp` for words of `w` bits, verified. It has no target
+/// yet ([`configure`]) and no heap cap ([`add_heap_cap`]).
 pub fn emit<'ctx>(
     cx: &'ctx Context,
     lp: &LProg,
@@ -219,10 +191,7 @@ pub fn emit<'ctx>(
     Ok(module)
 }
 
-/// Add the cap of the heap, `cap` bytes, to `module` for words of `w`
-/// bits: `@tiger_heap_cap = constant iW cap`, external and aligned to a
-/// word. The cap must be at least 0 and below `2^(W-1)` bytes
-/// (`RUNTIME_SPEC.md`, §6). A module gets one cap only.
+/// Add `@tiger_heap_cap`, `cap` bytes, which must be in `0..2^(W-1)`.
 pub fn add_heap_cap(module: &Module, cap: i64, w: Width) -> Result<(), Error> {
     let cx = module.get_context();
     let (int, bits, align) = match w {
@@ -246,9 +215,7 @@ struct Emitter<'a, 'ctx> {
     lp: &'a LProg,
     b: Builder<'ctx>,
     w: Width,
-    /// `iW`.
     int: IntType<'ctx>,
-    /// The alignment of a word, in bytes: `W / 8`.
     align: u32,
     strs: Vec<GlobalValue<'ctx>>,
     funs: Vec<FunctionValue<'ctx>>,
@@ -260,16 +227,12 @@ struct Frame<'ctx> {
     /// The `br` at the end of the entry block. The slots go before it.
     entry_br: InstructionValue<'ctx>,
     blocks: Vec<Block<'ctx>>,
-    /// The slots of the integer registers and of the pointer registers.
     ints: HashMap<Reg, PointerValue<'ctx>>,
     ptrs: HashMap<Reg, PointerValue<'ctx>>,
-    /// The block that calls the error handler, for each fault code.
     faults: HashMap<i32, Block<'ctx>>,
 }
 
 impl<'a, 'ctx> Emitter<'a, 'ctx> {
-    /// An emitter, with the literals and the declarations of the functions
-    /// in the module.
     fn new(
         cx: &'ctx Context,
         module: &'a Module<'ctx>,
@@ -304,9 +267,9 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         }
     }
 
-    /// String literal `k`: `{ iW n, [n x i8] c"..." }`, aligned to a word.
-    /// It has no `unnamed_addr`: two literals with the same characters are
-    /// different objects, which `PtrEq` tells apart.
+    /// String literal `k`: `{ iW n, [n x i8] c"..." }`. It has no
+    /// `unnamed_addr`: `PtrEq` tells two literals with the same characters
+    /// apart.
     fn literal(&self, k: usize, s: &[u8]) -> GlobalValue<'ctx> {
         let len = self.int.const_int(s.len() as u64, false);
         let chars = self.cx.const_string(s, false);
@@ -320,8 +283,6 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         g
     }
 
-    /// The declaration of function `k`. Its parameters and its result have
-    /// the sorts of its parameter registers and of its result operand.
     fn declare(&self, k: usize) -> FunctionValue<'ctx> {
         let f = &self.lp.funs[k];
         let params: Vec<BasicMetadataTypeEnum> = f
@@ -334,8 +295,6 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         self.module.add_function(&fun_symbol(k), ty, linkage)
     }
 
-    /// The declaration of a runtime function, made at its first use.
-    /// `exit` does not return.
     fn runtime(&self, f: LRt) -> FunctionValue<'ctx> {
         let name = rt_symbol(f);
         if let Some(g) = self.module.get_function(name) {
@@ -355,7 +314,6 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         g
     }
 
-    /// `void tiger_lib_fault(i32) noreturn`, made at its first use.
     fn fault_handler(&self) -> FunctionValue<'ctx> {
         if let Some(g) = self.module.get_function(FAULT) {
             return g;
@@ -375,10 +333,8 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
 
     // ----- functions --------------------------------------------------------
 
-    /// The body of `f`: an entry block, then one LLVM block for each LIR
-    /// block, split after each `Guard`. The entry block makes a slot for
-    /// each register that the code uses and sets it to `0` or `null`. Then
-    /// it stores the parameters in their slots, in order.
+    /// The body of `f`: an entry block with the slots of the registers,
+    /// then a block for each LIR block, split after each `Guard`.
     fn body(
         &self,
         f: FunctionValue<'ctx>,
@@ -426,8 +382,8 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         f.get_name().to_string_lossy().into_owned()
     }
 
-    /// The slot of register `r` of sort `s`. The first use makes the slot
-    /// in the entry block and sets it to `0` or `null` there.
+    /// The slot of `r`, made at its first use. It starts as `0` or `null`,
+    /// as a register does in the model.
     fn slot(
         &self,
         fr: &mut Frame<'ctx>,
@@ -460,7 +416,6 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         Ok(p)
     }
 
-    /// Align an `alloca`, a `load` or a `store` to a word.
     fn aligned(&self, i: InstructionValue<'ctx>) {
         i.set_alignment(self.align)
             .expect("an alloca, load or store");
@@ -488,7 +443,6 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
 
     // ----- operands ---------------------------------------------------------
 
-    /// An `iW` constant: `c` truncated to `W` bits.
     fn imm(&self, c: i64) -> IntValue<'ctx> {
         let c = match self.w {
             Width::W32 => c as i32 as i64,
@@ -542,7 +496,6 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         }
     }
 
-    /// The values of a call's operands, left to right.
     fn args(
         &self,
         fr: &mut Frame<'ctx>,
@@ -571,7 +524,6 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         self.store(slot, v.into())
     }
 
-    /// Store a call's result in the register `d`.
     fn set(
         &self,
         fr: &mut Frame<'ctx>,
@@ -584,18 +536,15 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         }
     }
 
-    /// `icmp ne iW v, 0`.
     fn nonzero(&self, v: IntValue<'ctx>) -> Result<IntValue<'ctx>, Error> {
         let zero = self.int.const_zero();
         Ok(self.b.build_int_compare(IntPredicate::NE, v, zero, "")?)
     }
 
-    /// `zext i1 t to iW`.
     fn widen(&self, t: IntValue<'ctx>) -> Result<IntValue<'ctx>, Error> {
         Ok(self.b.build_int_z_extend(t, self.int, "")?)
     }
 
-    /// `getelementptr inbounds i8, ptr p, iW off`.
     fn word_at(
         &self,
         fr: &mut Frame<'ctx>,
@@ -649,8 +598,8 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
                 let v = b.build_extract_value(pair, 0, "")?.into_int_value();
                 let o = b.build_extract_value(pair, 1, "")?.into_int_value();
                 let o = self.widen(o)?;
-                // The flag goes last, as in the model: if the two registers
-                // are the same, it gets the flag.
+                // the flag goes last, as in the model: if the two registers
+                // are the same, it gets the flag
                 self.set_int(fr, *d, v)?;
                 self.set_int(fr, *ov, o)
             }
@@ -735,8 +684,7 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
         }
     }
 
-    /// The block that calls the error handler with fault `f`, then reaches
-    /// `unreachable`. A function has at most one for each fault.
+    /// The block that calls the error handler with `f`, one for each fault.
     fn fault_block(
         &self,
         fr: &mut Frame<'ctx>,
@@ -817,8 +765,6 @@ impl<'a, 'ctx> Emitter<'a, 'ctx> {
     }
 }
 
-/// A call must have operands of the sorts of the parameters. It has a
-/// result register only if the function has a result, of the same sort.
 fn check_call(
     what: &str,
     args: &[LArg],

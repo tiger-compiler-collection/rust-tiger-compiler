@@ -1,52 +1,21 @@
-//! Differential tests of the emitter and the runtime library together:
-//! the native code calls the ABI layer of `tiger-lib`, as a compiled
-//! program does. The LIR interpreter of `tiger-testkit` runs each program
-//! with the testkit's runtime. LLVM's JIT runs the native code in a child
-//! process, on standard output and input, with the layer's own error
-//! handler and `exit`, and the case's input on standard input. The two
-//! runs must end in the same way, after the same output:
+//! Differential tests of the emitter and the runtime together: the LIR
+//! interpreter with the testkit's runtime, and the native code with
+//! `tiger-lib`'s, must end each program in the same way, after the same
+//! output:
 //!
-//! - `ret`: code 0, and the same results (below), which the child writes
-//!   on standard error;
+//! - `ret`: code 0, and the same results on standard error;
 //! - a fault, or no room: code 1, and `tiger: <message>` on standard
 //!   error;
 //! - `exit(i)`: code `i`, as the OS keeps it.
 //!
-//! A program cannot see an address. It can only test whether a pointer is
-//! `nil`, whether two pointers point to the same object (`PtrEq`), and
-//! read what an object holds. So the results are compared up to a renaming
-//! of the objects: a walk from the harness's temporaries and the test's
-//! blocks, by the types of the values, names each object that the runtime
-//! made by the order in which it first meets it, and writes its contents
-//! then. The two walks give the same text exactly when a one-to-one map
-//! between the objects that they reach keeps the literals and the test's
-//! blocks, takes each pointer of one run to the pointer in the same place
-//! of the other, and keeps the integers and the characters. Strings are
-//! renamed as well: Tiger cannot tell two strings with the same characters
-//! apart (its `=` on strings is `string_eq`), but LIR's `PtrEq` can.
+//! A program cannot see an address: it can only test a pointer for `nil`,
+//! compare two pointers, and read what an object holds. So the results
+//! are compared up to a renaming of the objects ([`Walk`]). Strings are
+//! renamed as well: Tiger cannot tell two equal strings apart, but LIR's
+//! `PtrEq` can.
 //!
-//! Each case runs in a child of its own: each needs a new runtime, and
-//! most end the process. This test has no harness, so that standard
-//! output is the program's alone. Half of the cases go through LLVM's
-//! `default<O2>` before the JIT. To look into case 12 of `calls`, with its
-//! LIR, its module and what the interpreter does: `RT_CASE="calls 12"
-//! cargo test -p tiger-codegen --test runtime`.
-//!
-//! The suite `exe` runs its programs as the compiler's output runs: each
-//! becomes an object file for the host's target, with the case's cap as
-//! `tiger_heap_cap`, which `cc` links with the runtime's static library
-//! into an executable. The library, with its feature `entry`, is built and
-//! installed under `CARGO_TARGET_TMPDIR`, as `cargo tiger-install` does.
-//! The test sets `LIBRARY_PATH` to a directory with a `libSystem.tbd` that
-//! `ld` cannot read, which stops each link that passes the variable on.
-//!
-//! The suite `spim` runs its programs, with 32-bit words, on SPIM: each
-//! becomes LLVM's assembly for `mipsel-unknown-spim`, which
-//! `tiger_codegen::spim::join` joins with the runtime's assembly and its
-//! system layer `sys.s` (installed like the library) into the one file
-//! that `spim -delayed_branches` runs, with the segments that the file
-//! needs for the case's cap.  The suite is left out, and says so, when
-//! `spim` is not on the `PATH`.
+//! To look into case 12 of `calls`:
+//! `RT_CASE="calls 12" cargo test -p tiger-codegen --test runtime`.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -85,8 +54,8 @@ use support::{
     Blocks, HarnessFn, harness, jit, literal_addrs, literal_fun, out_block,
 };
 
-/// The jumps and calls that the interpreter makes before it stops a case.
-/// The tests leave out a case that does not end in time.
+/// The jumps and calls before the interpreter gives up on a case, which
+/// the tests then leave out.
 const FUEL: u64 = 20_000;
 
 /// The variable that tells a child which case to run.
@@ -95,12 +64,10 @@ const CHILD: &str = "TIGER_RT_CHILD";
 /// The cap of a case whose generator leaves the room unlimited.
 const CAP: i64 = 1 << 16;
 
-/// The time a case may take in a child.
 const CASE_TIME: Duration = Duration::from_secs(10);
 
 // ===== the runtime ==========================================================
 
-/// The functions of the runtime.
 const RT: [LRt; 15] = [
     LRt::Sys(Sys::Print),
     LRt::Sys(Sys::Flush),
@@ -124,9 +91,9 @@ type S = *const u8;
 /// An object that the runtime makes, or a pointer that it keeps.
 type P = *mut u8;
 
-/// The address of the export of the ABI layer for `f`. Each cast states
-/// the type of the export, as the declaration of `f` in the module has it:
-/// a change of the layer's types stops this test from compiling.
+/// The address of `tiger-lib`'s export for `f`. Each cast is the type that
+/// the module declares, so that a change of the export's type stops this
+/// test from compiling.
 fn export(f: LRt) -> usize {
     use abi::*;
     match f {
@@ -177,10 +144,8 @@ fn export(f: LRt) -> usize {
     }
 }
 
-/// Map each function of the runtime that the module declares to its
-/// export, and the error handler to the layer's. Every function that the
-/// module declares must be one of them, so that the native code calls
-/// nothing else.
+/// Map the runtime's functions that the module declares to their exports.
+/// The module may declare nothing else.
 fn bind(module: &Module, ee: &ExecutionEngine) {
     let mut bound = vec![];
     for f in RT {
@@ -207,16 +172,15 @@ fn bind(module: &Module, ee: &ExecutionEngine) {
 struct Case {
     m: Mode,
     lp: LProg,
-    /// Run `default<O2>` on the module before the JIT.
+    /// `default<O2>` before the JIT.
     opt: bool,
     input: Vec<u8>,
-    /// The cap of the heap in bytes, on both sides.
+    /// The cap of the heap, on both sides.
     cap: i64,
     run: Run,
 }
 
 enum Run {
-    /// `tiger_main()`, as the entry of the runtime calls it.
     Main,
     /// Function `h` on the integers `ints`, the pointers `ptrs` (addresses
     /// in the interpreter's state) and the last of `blocks`. Functions
@@ -243,15 +207,9 @@ enum Run {
 /// - `funs`: calls of Tiger functions that call the runtime, from the
 ///   harness;
 /// - `main`: the same from `tiger_main`;
-/// - `exe`: programs like those of `main`, as executables, each with the
-///   cap that its run takes. Few: macOS checks each new executable when
-///   it first starts, one at a time, for about 0.15 s.
-/// - `spim`: programs with 32-bit words on SPIM, each with the cap that
-///   its run takes: like those of `main`, and those of `calls` and
-///   `rooms` from `tiger_main` (`spim_calls`, `spim_rooms`).
-///
-/// The cap of a case is the one that its generator gives (`CAP` for no
-/// cap), or a small one, or the one that its run takes (`tighten`).
+/// - `exe`: those of `main`, as executables. Few: macOS checks each new
+///   executable when it first starts, one at a time, for about 0.15 s;
+/// - `spim`: those of `main`, `calls` and `rooms`, on SPIM.
 const SUITES: [(&str, usize); 8] = [
     ("calls", 400),
     ("flow", 200),
@@ -282,7 +240,6 @@ fn tighten(c: &mut Case, r: &mut Rng, one_in: u64) {
     c.cap = (used - r.below(2) as i64).max(0);
 }
 
-/// A short input.
 fn gen_input(r: &mut Rng) -> Vec<u8> {
     (0..r.below(4))
         .map(|_| b"xy\n"[r.below(3) as usize])
@@ -344,9 +301,8 @@ fn spim_program(main: Stm, body: Stm, shown: &[u32]) -> Prog {
     }
 }
 
-/// The runtime's calls of `calls` from `tiger_main`, on temporaries set as
-/// `gen_str_init` sets them; half of them end with `exit` after they print,
-/// with a code that SPIM's exit code keeps or cuts.
+/// The runtime's calls of `calls` from `tiger_main`; half of them end with
+/// `exit`, with a code that SPIM keeps or cuts.
 fn spim_calls(r: &mut Rng) -> Prog {
     let mut init = Stm::Nop;
     for t in 0..4 {
@@ -376,7 +332,6 @@ fn spim_rooms(r: &mut Rng) -> Prog {
     spim_program(init, gen_rooms(r), &[1])
 }
 
-/// Case `i` of `suite`.
 fn case(suite: &str, i: usize) -> Case {
     // from the suite's name, so that each suite keeps its cases
     let seed = suite.bytes().fold(0u64, |h, b| h * 31 + b as u64) as u32;
@@ -588,7 +543,6 @@ struct Walk<'a, H> {
 }
 
 impl<H: Heap> Walk<'_, H> {
-    /// A value of type `ty`.
     fn value(&mut self, ty: Ty, v: u64) {
         if let Ty::Int = ty {
             write!(self.text, "{}", v as i64).unwrap();
@@ -606,7 +560,6 @@ impl<H: Heap> Walk<'_, H> {
         }
     }
 
-    /// The contents of the object at `a`, of type `ty`.
     fn contents(&mut self, ty: Ty, a: u64) {
         let shapes = self.shapes;
         match ty {
@@ -793,7 +746,8 @@ fn ret_results(c: &Case, st: &State) -> Vec<u8> {
 // ===== the native run (in a child) ==========================================
 
 /// Run case `spec` (`<suite> <i>`) natively, and end the process as the
-/// program ends.
+/// program ends. Each case has a child of its own: it needs a new runtime,
+/// and most cases end the process.
 fn child(spec: &str) -> ! {
     let (suite, i) = spec.split_once(' ').unwrap();
     let c = case(suite, i.parse().unwrap());
@@ -841,23 +795,18 @@ fn child(spec: &str) -> ! {
 
 // ===== the executables ======================================================
 
-/// The suite whose cases run as executables.
 const EXE: &str = "exe";
 
-/// The directory for the executables and the runtime's library.
 fn tmp() -> &'static Path {
     Path::new(env!("CARGO_TARGET_TMPDIR"))
 }
 
-/// The runtime for `target`, installed under `CARGO_TARGET_TMPDIR`: its
-/// directory.
 fn install(target: Target) -> PathBuf {
     let build = tmp().join("runtime-build");
     let prefix = tmp().join("installed");
     tiger_install::install(target.name(), &build, &prefix).unwrap()
 }
 
-/// The runtime's static library with C's `main`, installed once.
 fn runtime_lib() -> &'static Path {
     static LIB: OnceLock<PathBuf> = OnceLock::new();
     LIB.get_or_init(|| {
@@ -866,7 +815,6 @@ fn runtime_lib() -> &'static Path {
     })
 }
 
-/// The executable of `c` for the host's target, named `name`.
 fn build_exe(c: &Case, name: &str) -> Result<PathBuf, Box<dyn Error>> {
     let t = Target::host().expect("the host is a target");
     let same = (c.m.width, t.width());
@@ -895,7 +843,6 @@ fn build_exe(c: &Case, name: &str) -> Result<PathBuf, Box<dyn Error>> {
     Ok(exe)
 }
 
-/// Run case `i` of `suite` as an executable, on input `input`.
 fn run_exe(suite: &str, i: usize, input: &[u8]) -> End {
     let c = case(suite, i);
     match build_exe(&c, &format!("{suite}-{i}")) {
@@ -914,17 +861,13 @@ fn run_exe(suite: &str, i: usize, input: &[u8]) -> End {
 
 // ===== SPIM =================================================================
 
-/// The suite whose cases run on SPIM.
 const SPIM: &str = "spim";
 
-/// Whether `spim` is on the `PATH`.
 fn spim_installed() -> bool {
     let path = env::var_os("PATH").unwrap_or_default();
     env::split_paths(&path).any(|d| d.join("spim").is_file())
 }
 
-/// The runtime for SPIM: its assembly and its system layer, installed
-/// once.
 fn spim_runtime() -> &'static (String, String) {
     static RT: OnceLock<(String, String)> = OnceLock::new();
     RT.get_or_init(|| {
@@ -934,7 +877,7 @@ fn spim_runtime() -> &'static (String, String) {
     })
 }
 
-/// The file for SPIM of `c`, named `name`, and SPIM's options for it.
+/// The file for SPIM of `c`, and SPIM's options for it.
 fn build_spim(
     c: &Case,
     name: &str,
@@ -972,7 +915,6 @@ fn build_spim(
     Ok((path, options.map(String::from)))
 }
 
-/// Run case `i` of `suite` on SPIM, on input `input`.
 fn run_spim(suite: &str, i: usize, input: &[u8]) -> End {
     let c = case(suite, i);
     match build_spim(&c, &format!("{suite}-{i}")) {
@@ -996,14 +938,13 @@ fn run_spim(suite: &str, i: usize, input: &[u8]) -> End {
 
 // ===== the parent ===========================================================
 
-/// Run case `i` of `suite` in a child, on input `input`.
 fn spawn(suite: &str, i: usize, input: &[u8]) -> End {
     let mut cmd = Command::new(env::current_exe().unwrap());
     cmd.env(CHILD, format!("{suite} {i}"));
     run(cmd, input)
 }
 
-/// Run `cmd` on input `input`, for `CASE_TIME` at most.
+/// Run `cmd` on `input`, for `CASE_TIME` at most.
 fn run(mut cmd: Command, input: &[u8]) -> End {
     let mut child = cmd
         .stdin(Stdio::piped())
@@ -1146,7 +1087,8 @@ fn main() {
     if let Ok(spec) = env::var(CHILD) {
         child(&spec);
     }
-    // `link` must not pass `LIBRARY_PATH` on to the linker
+    // `link` must not pass `LIBRARY_PATH` on to `ld`, which cannot read
+    // this `libSystem`
     let bad = tmp().join("bad-libs");
     fs::create_dir_all(&bad).unwrap();
     fs::write(bad.join("libSystem.tbd"), "not a library\n").unwrap();

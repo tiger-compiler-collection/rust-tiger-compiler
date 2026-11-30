@@ -1,88 +1,65 @@
-//! One file for SPIM, from LLVM's MIPS assembly: the compiled program and
-//! the runtime (`runtime.s`), with the runtime's system layer (`sys.s`,
-//! SPIM's own assembly, as it is). SPIM loads one file and has no linker;
-//! this does what a linker would, in assembly.
+//! One file for SPIM from parts of LLVM's MIPS assembly. SPIM loads one
+//! file and has no linker, and its assembler does not take what LLVM
+//! writes as it is:
 //!
-//! SPIM's assembler does not take what LLVM writes as it is:
-//!
-//! - it has no `%hi(x)` and `%lo(x)`: the data of all the parts go to a
-//!   fixed address (`DATA`), laid out here, so each data symbol's address
-//!   is known, and `%hi`/`%lo` become numbers;
-//! - it reserves `$1` (`$at`) for its own pseudo-instructions, which LLVM
-//!   uses as an ordinary register: LLVM's code gets `$26` (`$k0`) instead,
-//!   which LLVM never uses and SPIM only uses in its exception handler;
-//! - the parts' local symbols (`$BB0_1`, `$str.0`, ...) clash: each part's
-//!   get the part's tag (`$p_BB0_1`);
-//! - an alias (`a = b`) becomes a second label at `b`;
-//! - a trap (`teq $2, $zero, 7`, after a division) loses its code, which
-//!   SPIM does not take; the compiled code checks its divisors before, so
-//!   these traps do not fire;
-//! - the directives for ELF and for debuggers go, and the data becomes
-//!   `.byte`, `.word` and `.space`, after `.align 0`, which stops SPIM
-//!   from aligning words itself.
-//!
-//! `%hi`/`%lo` of a function, and PIC, are errors: the code is static,
-//! and the programs and the runtime take no function's address in code.
-//! SPIM runs the file with `-delayed_branches`: LLVM fills the delay slots.
+//! - it has no `%hi` and `%lo`: the data go to a fixed address, so that
+//!   these become numbers;
+//! - it keeps `$at` for its own pseudo-instructions: LLVM's code gets `$26`
+//!   (`$k0`) instead, which LLVM never uses and SPIM only uses in its
+//!   exception handler;
+//! - it takes no code on a trap; the compiled code checks its divisors
+//!   before a division, so the traps after it do not fire.
 
 use std::collections::HashMap;
 
 use crate::Error;
 
-/// Where the data of the file start: SPIM's first address for user data.
+/// SPIM's first address for user data.
 pub const DATA: u32 = 0x1001_0000;
 
-/// A part of the file: the LLVM assembly of one module, and the tag of its
-/// local symbols, distinct for each part.
+/// The LLVM assembly of one module, and a tag for its local symbols,
+/// distinct for each part.
 #[derive(Clone, Copy, Debug)]
 pub struct Part<'a> {
     pub tag: &'a str,
     pub asm: &'a str,
 }
 
-/// The file for SPIM, and the sizes of its code and its data.
 #[derive(Clone, Debug)]
 pub struct Joined {
-    /// The text of the file.
     pub file: String,
-    /// The instructions of the file: SPIM assembles each into one word.
+    /// How many instructions; SPIM makes a word of each.
     pub instructions: u32,
-    /// The end of the file's data, an address.
+    /// The address where the data end.
     pub data_end: u32,
 }
 
 /// SPIM's lowest address of data: the data segment's size counts from it.
 const DATA_BOTTOM: u64 = 0x1000_0000;
 
-/// The data segment's size, in bytes, when a program starts, unless the
-/// program's data take more; and the most that `-ldata` may give, which
-/// keeps the segment below the stack.
+/// The data segment's size when a program starts, unless its data take
+/// more; and the most that keeps the segment below the stack.
 const DATA_START: u64 = 128 << 10;
 const DATA_MOST: u64 = 0x6000_0000;
 
-/// The text segment's size, in bytes, unless `-stext` says otherwise.
+/// The text segment's size without `-stext`.
 const TEXT_SIZE: u64 = 64 << 10;
 
-/// The instructions of SPIM's start-up code, before the file's.
+/// The instructions of SPIM's start-up code.
 const START: u64 = 9;
 
-/// The bytes by which the runtime's heap grows, at least
-/// (`tiger-lib/src/sys/spim.rs`).
+/// The least by which the runtime's heap grows (`tiger-lib/src/sys/spim.rs`).
 const CHUNK: u64 = 16 << 10;
 
 impl Joined {
-    /// The sizes, in bytes, of SPIM's text segment and of its data segment
-    /// that the file needs, with a heap cap of `cap` bytes; at least SPIM's
-    /// own, and rounded up to 64 KiB. `None` if the data segment would
-    /// reach the stack.
+    /// The sizes of the text and the data segments that the file needs
+    /// with a heap cap of `cap` bytes, at least SPIM's own; `None` if the
+    /// data would reach the stack.
     ///
-    /// - The text: a word for each instruction, and SPIM's start-up code.
-    /// - The data: the file's, or the segment's size at the start if that
-    ///   is larger; the runtime's arena, twice the cap and a word to align
-    ///   it; and the runtime's heap of temporary vectors, which is as large
-    ///   as one call of the runtime needs at once, and a chunk. That is at
-    ///   most three times the cap: `concat(a, b)` copies both strings, and
-    ///   then grows the copy of `a` to at most `2|a| + |b|` bytes.
+    /// Past the file's data, the runtime has an arena of twice the cap, and
+    /// a heap for what one call needs at once. That is at most three times
+    /// the cap: `concat(a, b)` copies both strings, then grows the copy of
+    /// `a` to at most `2|a| + |b|` bytes.
     pub fn segments(&self, cap: u32) -> Option<(u64, u64)> {
         let up = |n: u64| n.next_multiple_of(64 << 10);
         let text = (self.instructions as u64 + START) * 4;
@@ -93,10 +70,9 @@ impl Joined {
         (data <= DATA_MOST).then_some((up(text).max(TEXT_SIZE), data))
     }
 
-    /// The command that runs the file `file` on SPIM, with the segments
-    /// from [`Joined::segments`]: `-delayed_branches`, since LLVM fills the
-    /// delay slots itself, and `-quiet`, so that SPIM writes nothing of its
-    /// own to standard output.
+    /// The command that runs `file`: with `-delayed_branches`, since LLVM
+    /// fills the delay slots, and `-quiet`, so that standard output is the
+    /// program's.
     pub fn command(&self, cap: u32, file: &str) -> Option<String> {
         let (text, data) = self.segments(cap)?;
         Some(format!(
@@ -143,8 +119,6 @@ pub fn join(parts: &[Part], sys: &str) -> Result<Joined, Error> {
     })
 }
 
-/// Whether `line`, without its comment, is an instruction: not empty, a
-/// label or a directive.
 fn instruction(line: &str) -> bool {
     let line = line.trim();
     !line.is_empty() && !line.starts_with('.') && !line.ends_with(':')
@@ -154,13 +128,12 @@ fn fail<T>(why: String) -> Result<T, Error> {
     Err(Error::Spim(why))
 }
 
-/// An item of data.
 enum Item {
     Label(String),
     Global(String),
     Bytes(Vec<u8>),
     Zeros(u32),
-    /// A word that holds the address of a symbol, plus a number.
+    /// The address of a symbol, plus a number.
     Word(String, i64),
     Align(u32),
 }
@@ -169,7 +142,7 @@ enum Item {
 enum Section {
     Text,
     Data,
-    /// A section that SPIM does not load, such as debugging information.
+    /// What SPIM does not load, such as debugging information.
     Skip,
 }
 
@@ -177,13 +150,12 @@ enum Section {
 struct File {
     text: Vec<String>,
     data: Vec<Item>,
-    /// For each symbol, the aliases of it.
+    /// The aliases of each symbol.
     aliases: HashMap<String, Vec<String>>,
     /// The address of each data symbol, once laid out.
     addrs: HashMap<String, u32>,
 }
 
-/// The directives that SPIM does not need.
 const DROPPED: [&str; 17] = [
     ".type",
     ".size",
@@ -345,10 +317,11 @@ impl File {
         Ok(())
     }
 
-    /// Lay out the data from `DATA`: the address of each data symbol; the
-    /// data as SPIM's assembly, and where they end.
+    /// The data as SPIM's assembly, and where they end. Each data symbol
+    /// gets its address.
     fn layout(&mut self) -> Result<(String, u32), Error> {
         let mut at = DATA;
+        // `.align 0` stops SPIM from aligning words itself
         let mut out = format!("\t.data 0x{DATA:08x}\n\t.align 0\n");
         for item in &self.data {
             match item {

@@ -7,10 +7,7 @@ description = "Emitter from the verified LIR of tiger-opt to LLVM IR"
 
 [dependencies]
 tiger-opt = { path = "../tiger-opt" }
-# LLVM 22 from the dev shell (`LLVM_SYS_221_PREFIX`), with only the back
-# ends of the planned targets.  It is linked as the shared library
-# `libLLVM`, which brings its own libffi, zlib and libxml2: a static link
-# needs those three as well.
+# the shared `libLLVM` brings its own libffi, zlib and libxml2
 inkwell = { version = "0.11", default-features = false, features = [
     "llvm22-1-prefer-dynamic",
     "no-libffi-linking",
@@ -25,8 +22,7 @@ tiger-lib = { path = "../tiger-lib" }
 tiger-testkit = { path = "../tiger-testkit" }
 tiger-install = { path = "../tiger-install" }
 
-# Each case runs in a child of its own, whose standard output is the
-# program's alone.
+# standard output is the program's alone
 [[test]]
 name = "runtime"
 harness = false

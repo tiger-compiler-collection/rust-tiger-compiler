@@ -1,6 +1,5 @@
-//! What the differential tests of native code share: the harness around a
-//! random statement, the module of a case for LLVM's JIT, and the test's
-//! blocks in native memory.
+//! The harness of the differential tests, and their blocks in native
+//! memory.
 
 use inkwell::OptimizationLevel;
 use inkwell::context::Context;
@@ -21,9 +20,9 @@ use tiger_testkit::state::{Obj, V, block_addr, layout, literal};
 pub type HarnessFn =
     unsafe extern "C" fn(i64, i64, i64, i64, u64, u64, u64, u64, u64) -> i64;
 
-/// The harness: a function of temporaries 0 to 3 and pointer temporaries
-/// 0 to 3, which runs `body`. Then it stores the temporaries in the
-/// block that pointer temporary 4 points to, and returns temporary 0.
+/// A function of temporaries 0 to 3 and pointer temporaries 0 to 4 that
+/// runs `body`, stores the temporaries in the block that pointer
+/// temporary 4 points to, and returns temporary 0.
 pub fn harness(body: Stm) -> Fun {
     let out = || PExp::Temp(4);
     let mut s = body;
@@ -40,8 +39,7 @@ pub fn harness(body: Stm) -> Fun {
     }
 }
 
-/// A function that returns string literal `k`: the native run uses it to
-/// find the address of the literal.
+/// A function that returns string literal `k`, for its native address.
 pub fn literal_fun(k: u32) -> Fun {
     Fun {
         params: vec![],
@@ -50,8 +48,7 @@ pub fn literal_fun(k: u32) -> Fun {
     }
 }
 
-/// The block for the harness's temporaries: four integers, then four
-/// pointers.
+/// The block for the harness's temporaries.
 pub fn out_block() -> Obj {
     let words = [V::I(0); 4].into_iter().chain([V::P(0); 4]).collect();
     Obj {
@@ -78,9 +75,8 @@ fn host_machine() -> TargetMachine {
         .unwrap()
 }
 
-/// The module of `lp` for this machine, after `default<O2>` if `opt`, and
-/// LLVM's JIT on it. Functions `keep` are external, so that the JIT finds
-/// them. The caller maps the runtime's functions before it calls one.
+/// LLVM's JIT on the module of `lp`, after `default<O2>` if `opt`. The
+/// functions `keep` are external, so that the JIT finds them.
 pub fn jit<'cx>(
     cx: &'cx Context,
     lp: &LProg,
@@ -105,9 +101,8 @@ pub fn jit<'cx>(
     (module, ee)
 }
 
-/// The addresses of the literals in the native run, from functions `lits`
-/// to `lits + 2`. Each literal is aligned to a word, and holds its length,
-/// then its characters.
+/// The native addresses of the literals, from functions `lits` to
+/// `lits + 2`.
 pub fn literal_addrs(ee: &ExecutionEngine, lits: usize) -> Vec<u64> {
     let lit = |k: usize| {
         let name = fun_symbol(lits + k);
@@ -129,20 +124,17 @@ pub fn literal_addrs(ee: &ExecutionEngine, lits: usize) -> Vec<u64> {
 }
 
 /// The test's blocks in native memory, laid out as in the interpreter's
-/// state, but with each pointer word the native address of the object.
+/// state, but with native addresses in their pointers.
 pub struct Blocks {
-    /// The words of the blocks. Only the addresses below reach them.
+    /// What `addrs` point to.
     _mem: Vec<Vec<u64>>,
     addrs: Vec<*mut u64>,
     /// Which words of each block are pointers.
     ptrs: Vec<Vec<bool>>,
-    /// The addresses of the literals.
     lits: Vec<u64>,
 }
 
 impl Blocks {
-    /// Lay out `blocks` in native memory, where the literals are at
-    /// `lits`.
     pub fn place(blocks: &[Obj], lits: Vec<u64>, m: Mode) -> Blocks {
         let mut mem: Vec<Vec<u64>> = blocks
             .iter()
@@ -183,13 +175,12 @@ impl Blocks {
         b
     }
 
-    /// The native address of block `j`.
     pub fn addr(&self, j: usize) -> u64 {
         self.addrs[j] as u64
     }
 
-    /// The native address of the object at address `a` of the
-    /// interpreter's state: `nil`, a literal or a block of the test.
+    /// The native address of the object at `a` in the interpreter's state:
+    /// `nil`, a literal or a block of the test.
     pub fn native(&self, a: u64) -> u64 {
         if a == 0 {
             0
@@ -202,8 +193,7 @@ impl Blocks {
         }
     }
 
-    /// The address in the interpreter's state of the object at native
-    /// address `a`, if it is `nil`, a literal or a block of the test.
+    /// The inverse of [`Blocks::native`].
     pub fn back(&self, a: u64) -> Option<u64> {
         if a == 0 {
             return Some(0);
@@ -215,8 +205,8 @@ impl Blocks {
         Some(block_addr(j as u64))
     }
 
-    /// The words of the blocks now, with each native address of `nil`, a
-    /// literal or a block of the test changed back.
+    /// The words of the blocks now, with their pointers changed
+    /// [`back`](Blocks::back).
     #[allow(dead_code, reason = "each test compiles this module; one reads")]
     pub fn words(&self) -> Vec<Vec<u64>> {
         let block = |(p, ptrs): (&*mut u64, &Vec<bool>)| {

@@ -1,18 +1,7 @@
-//! Differential tests of the emitter on programs that do not call the
-//! runtime. The LIR interpreter of `tiger-testkit` runs each program. LLVM's
-//! JIT runs the native code of the emitted module. The two runs must end in
-//! the same way, with the same words in memory.
-//!
-//! A fault ends a native run in the error handler, which does not return.
-//! So the native runs take place in child processes. A child is this test
-//! binary, started again with `TIGER_JIT` set to run only the test `child`.
-//! It prints one line for each case that it runs.
-//!
-//! Most cases call a harness function on a start state: four integers, four
-//! pointers and the blocks of the test. At its end, the harness stores its
-//! temporaries in the last block. The JIT makes code for this machine only,
-//! so all cases have 64-bit words. Half of the cases go through LLVM's
-//! `default<O2>` before the JIT.
+//! Differential tests of the emitter, on programs that do not call the
+//! runtime: the LIR interpreter and LLVM's JIT must end each in the same
+//! way, with the same words in memory. The native runs take place in
+//! children, since the error handler does not return.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -38,8 +27,8 @@ use support::{
     Blocks, HarnessFn, harness, jit, literal_addrs, literal_fun, out_block,
 };
 
-/// The jumps and calls that the interpreter makes before it stops a case.
-/// The tests leave out a case that does not end in time.
+/// The jumps and calls before the interpreter gives up on a case, which
+/// the tests then leave out.
 const FUEL: u64 = 20_000;
 
 /// The variable that tells a child which cases to run.
@@ -50,13 +39,12 @@ const CHILD: &str = "TIGER_JIT";
 struct Case {
     m: Mode,
     lp: LProg,
-    /// Run `default<O2>` on the module before the JIT.
+    /// `default<O2>` before the JIT.
     opt: bool,
     run: Run,
 }
 
 enum Run {
-    /// `tiger_main()`.
     Main,
     /// Function `h` on the integers `ints`, the pointers `ptrs` (addresses
     /// in the interpreter's state) and the last of `blocks`. Functions
@@ -70,14 +58,14 @@ enum Run {
     },
 }
 
-/// How a run ends, and the words of the test's blocks then. A pointer
-/// word holds an address of the interpreter's state.
 #[derive(Debug, PartialEq)]
 enum End {
     Ret(i64),
     Fault(Fault),
 }
 
+/// How a run ends, and the words of the test's blocks then, with the
+/// addresses of the interpreter's state in their pointers.
 #[derive(Debug, PartialEq)]
 struct Seen {
     end: End,
@@ -269,7 +257,6 @@ extern "C" fn on_fault(code: i32) -> ! {
     std::process::exit(0)
 }
 
-/// Run case `i` natively, and report what it does.
 fn native(i: usize, c: &Case) {
     let cx = Context::create();
     let keep = match c.run {
@@ -322,16 +309,14 @@ fn native(i: usize, c: &Case) {
     );
 }
 
-/// The case that the child runs now, and when it began.
+/// The case that the child runs, and when it began.
 static RUNNING: Mutex<Option<(usize, Instant)>> = Mutex::new(None);
 
 /// The time a case may take in a child. The interpreter ends each case
-/// that the tests keep, so native code that runs longer does not end.
+/// that the tests keep, so native code that runs longer never ends.
 const CASE_TIME: Duration = Duration::from_secs(5);
 
-/// The child: run the cases that `TIGER_JIT` names. Without it, this test
-/// does nothing. A watchdog reports a case that takes too long, and ends
-/// the child.
+/// The child: run the cases that `TIGER_JIT` names, if it is set.
 #[test]
 fn child() {
     let Ok(spec) = env::var(CHILD) else {
@@ -361,9 +346,8 @@ fn child() {
 
 // ===== the parent ===========================================================
 
-/// Run the cases `ids` of `suite` in a child, and collect the line of each
-/// case. A child that runs too long is killed, but its watchdog normally
-/// ends it first.
+/// Run the cases `ids` of `suite` in a child: the line of each, and how
+/// the child ended. The child's watchdog normally ends it before the kill.
 fn run_child(suite: &str, ids: &[usize]) -> (Vec<(usize, String)>, String) {
     let list: Vec<String> = ids.iter().map(|i| i.to_string()).collect();
     let exe = env::current_exe().unwrap();
@@ -407,9 +391,9 @@ fn run_child(suite: &str, ids: &[usize]) -> (Vec<(usize, String)>, String) {
     (lines.collect(), why)
 }
 
-/// Run `n` cases of `suite` on both sides and compare them. A case that
-/// ends in a fault runs in a child of its own; the others share one.
-/// Return how many cases end in `ret` and in a fault.
+/// Run `n` cases of `suite` on both sides and compare them: how many end
+/// in `ret`, and how many in a fault. A fault ends the child, so each case
+/// that faults has a child of its own.
 fn check(suite: &str, n: usize) -> (usize, usize) {
     let mut want = BTreeMap::new();
     let (mut rets, mut faults) = (vec![], vec![]);
