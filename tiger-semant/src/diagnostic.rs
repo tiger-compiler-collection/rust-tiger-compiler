@@ -177,8 +177,7 @@ impl Diagnostic {
         }
     }
 
-    /// Render one-based line and byte column, including CRLF input. No lexer
-    /// state or SML's internal position offset is needed.
+    /// Render one-based line and byte column, including CRLF input.
     pub fn render(&self, source: &str) -> String {
         let (line, column) = line_column(source, self.pos);
         format!("{line}.{column}:{}:{}", self.severity(), self.kind)

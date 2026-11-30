@@ -194,7 +194,7 @@ fn arrays() {
 }
 
 /// The place of an assignment is found and checked before the statements
-/// of its value run (decision 18).
+/// of its value run.
 #[test]
 fn assignment_checks_its_place_first() {
     expect_fault(

@@ -11,7 +11,7 @@ use tiger_opt::wf::check_prog;
 use tiger_semant::{Lowered, lower};
 use tiger_testkit::ir;
 
-/// The targets of the first stage: 64-bit words, wrapping arithmetic.
+/// 64-bit words, wrapping arithmetic.
 pub const MODE: Mode = Mode {
     width: Width::W64,
     overflow: Overflow::Wrap,

@@ -1,8 +1,6 @@
 //! Translation to the IR of `tiger-opt` (Appel's Translate, chapter 7).
-//!
-//! The type checker calls this module after it checks each construct, in
-//! the same pass. The table at the top of `tiger_opt::tiger` shows the IR
-//! of each construct.
+//! The table at the top of `tiger_opt::tiger` shows the IR of each
+//! construct.
 
 use std::collections::HashMap;
 use std::mem;
@@ -866,8 +864,8 @@ impl Translate {
 
     /// `place := value`.  The place comes first, as the manual says: with
     /// statements in `value`, a field or element is found, and checked for
-    /// `nil` and the bounds, before them (decision 18).  The check is a load
-    /// of the place into a temporary that is not used.
+    /// `nil` and the bounds, before them.  The check is a load of the place
+    /// into a temporary that is not used.
     pub fn assign(&mut self, place: Place, value: Frag) -> Frag {
         let pre = match place {
             Place::Never(pre) => return Frag::never(pre),
@@ -920,7 +918,6 @@ impl Translate {
 /// A placeholder for an expression moved out of a value.
 const NOTHING: Exp = Exp::Const(0);
 
-/// The statements in order.
 fn stm(stms: Vec<Stm>) -> Stm {
     stms.into_iter()
         .rev()
@@ -977,7 +974,6 @@ fn arg(val: Val) -> Arg {
     }
 }
 
-/// A variable in temporary `d`, of type `ty`.
 fn dst_access(d: Dst, ty: Ty) -> Access {
     match d {
         Dst::Int(t) => Access::Int(t),
@@ -985,7 +981,6 @@ fn dst_access(d: Dst, ty: Ty) -> Access {
     }
 }
 
-/// The value in temporary `d`, as an argument.
 fn dst_arg(d: Dst) -> Arg {
     match d {
         Dst::Int(t) => Arg::Int(Exp::Temp(t)),
@@ -993,7 +988,6 @@ fn dst_arg(d: Dst) -> Arg {
     }
 }
 
-/// The value in temporary `d`, of type `ty`.
 fn dst_val(d: Dst, ty: Ty) -> Val {
     match d {
         Dst::Int(t) => Val::Int(Exp::Temp(t)),
@@ -1001,7 +995,6 @@ fn dst_val(d: Dst, ty: Ty) -> Val {
     }
 }
 
-/// Put `val` in temporary `d`.
 fn put(d: Dst, val: Val) -> Stm {
     match d {
         Dst::Int(t) => Stm::Move(t, int_exp(val)),
@@ -1016,7 +1009,6 @@ fn addr(base: PExp, sel: Sel) -> Addr {
     }
 }
 
-/// The value at `a`, of type `ty`.
 fn load(a: Addr, ty: Ty) -> Val {
     match ty {
         Ty::Int => Val::Int(Exp::Load(Box::new(a))),
