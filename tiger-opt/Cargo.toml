@@ -3,7 +3,7 @@ name = "tiger-opt"
 version = "0.1.0"
 authors = ["Pusen Yi"]
 edition = "2024"
-description = "Verus-verified optimisation rule engine for the Tiger Tree IR"
+description = "The Tiger compiler's IR and code generation, verified with Verus"
 
 [features]
 default = ["std"]

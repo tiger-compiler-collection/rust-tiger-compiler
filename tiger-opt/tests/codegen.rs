@@ -1,7 +1,6 @@
-//! Executable checks of code generation.  The generated code runs on the
-//! interpreter of LIR in `tiger-testkit`, written from the LLVM Language
-//! Reference, and each test compares the result with its interpreter of
-//! the IR.  The two use one runtime, written from `RUNTIME_SPEC.md`.
+//! Executable checks of code generation: the generated code runs on the
+//! interpreter of LIR in `tiger-testkit`, and each test compares the result
+//! with its interpreter of the IR.
 
 use std::collections::HashMap;
 use tiger_opt::cfg::{compile_body, compile_funs};

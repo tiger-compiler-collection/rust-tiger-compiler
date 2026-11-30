@@ -1,5 +1,6 @@
-//! The interface between the Tiger AST (`tiger-ast`) and the IR: what
-//! lowering builds for each construct.
+//! What lowering builds for each construct of the Tiger AST, and the
+//! constructs that have no IR node (`mk_gt`, `mk_while_pre`, `mk_for`, ...),
+//! each with a lemma on its meaning.
 //!
 //! | AST (`Expr`)                           | IR                              |
 //! |----------------------------------------|---------------------------------|
@@ -35,20 +36,10 @@
 //! | `Call` of a library function           | `RtCall` of `Sys` or `Lib`      |
 //! | `Let` with function declarations       | functions of the `Prog`         |
 //!
-//! Lowering evaluates the operands of an operator and the arguments of a
-//! call from left to right, before the operation.  The same applies to the
-//! fields of a record, and to the size and initial value of an array.
-//!
-//! In `Break(n)`, `n` is the number of IR loops between the `break` and the
-//! IR loop of its Tiger loop.  A `while` test with statements adds one IR
-//! loop.
-//!
-//! The program passes `wf::check_prog`.  It also passes `shape::check_shapes`
-//! against the certificate that lowering gives beside it.  Nested functions
-//! use frame records and static links, which are the job of lowering.
-//!
-//! This module also builds the constructs that have no IR node (`mk_gt`,
-//! `mk_while_pre`, `mk_for`, and others).  A lemma gives the meaning of each.
+//! Operands, arguments, the fields of a record, and the size and initial
+//! value of an array are evaluated left to right, before the operation.  In
+//! `Break(n)`, `n` counts the IR loops that lowering puts between the
+//! `break` and its Tiger loop: a `while` test with statements adds one.
 
 use crate::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs

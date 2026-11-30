@@ -1,10 +1,6 @@
-//! Verified compilation of whole programs, and the compiler from the IR on:
-//! the optimiser, then code generation.
-//!
-//! `theorem_prog_correct` covers `compile_prog`, and `theorem_compile_correct`
-//! covers `compile`.  The entry of the runtime calls the main graph, then
-//! flushes the output and exits (`RUNTIME_SPEC.md` §4).  This part is outside
-//! the theorems.
+//! Compilation of whole programs, and the compiler from the IR on: the
+//! optimiser, then code generation.  The runtime's entry, which calls the
+//! main graph and then flushes the output and exits, is outside the theorems.
 
 use crate::cfg::*;
 use crate::ir::*;

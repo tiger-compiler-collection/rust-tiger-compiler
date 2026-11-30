@@ -1,8 +1,6 @@
-//! The correctness criterion `equiv`, and its soundness theorem
-//! `theorem_equiv_sound`.
-//!
-//! From each state, two equivalent statements end in the same way after the
-//! same events, or both diverge with the same events.
+//! The correctness criterion `equiv`: from each state, two equivalent
+//! statements end in the same way after the same events, or both diverge
+//! with the same events (`theorem_equiv_sound`).
 
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::ir::*;

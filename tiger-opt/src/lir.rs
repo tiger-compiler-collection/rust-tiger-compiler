@@ -1,10 +1,6 @@
-//! A model of the subset of LLVM IR that code generation emits
-//! (specification and data types).
-//!
-//! The machine state (`LState`) has slots, a heap, the outside world, and the
-//! room left for the allocator.  A function (`LFun`) is a control-flow graph
-//! of basic blocks, and `run_cfg` runs it.  The section "Code generation" of
-//! `README.md` explains the model.
+//! A model of the subset of LLVM IR that code generation emits.  A function
+//! (`LFun`) is a control-flow graph of basic blocks, which `run_cfg` runs on
+//! a machine state (`LState`).
 
 use crate::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs
@@ -42,7 +38,7 @@ pub struct LState {
     pub heap: Heap,
     pub world: World,
     /// How many more bytes the runtime can allocate: its cap less what it
-    /// has allocated (`RUNTIME_SPEC.md` §6).
+    /// has allocated.
     pub room: nat,
 }
 
@@ -448,8 +444,7 @@ pub open spec fn array_words(n: int, v: Val) -> Obj {
 
 /// What runtime function `f` does on the values `vs`, the heap `h` and the
 /// outside world `wd`.  For `Sys` and `Lib` it is the IR's specification
-/// (`rt_call`).  This is part of the trusted base: the runtime implements
-/// it.
+/// (`rt_call`).
 pub open spec fn lrt_call(
     f: LRt,
     vs: Seq<Val>,
@@ -533,8 +528,8 @@ pub enum RtOut {
 /// values `vs` of its operands, the heap `h`, the world `wd` and the
 /// `room` bytes left.  It is `lrt_call`, with the bytes of the object it
 /// makes, if any, taken from the room, or `OutOfMemory` if there are not
-/// enough.  Code generation trusts it (`call_step`); the runtime library
-/// implements it (`RUNTIME_SPEC.md`).
+/// enough.  Code generation trusts it (`call_step`), and `tiger-lib` is
+/// verified against it.
 pub open spec fn rt_contract(
     f: LRt,
     vs: Seq<Val>,

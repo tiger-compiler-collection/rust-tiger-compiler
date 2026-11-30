@@ -1,8 +1,5 @@
-//! The reference semantics of the IR (specification only).
-//!
-//! The IR has no undefined behaviour.  `exec` runs a statement with fuel, and
-//! each loop iteration and each call uses one unit.  The section "The
-//! specification" of `README.md` explains the model.
+//! The semantics of the IR, which has no undefined behaviour.  `exec` runs a
+//! statement with fuel, and each loop iteration and each call uses one unit.
 
 use crate::ir::*;
 use vstd::prelude::*;
@@ -698,8 +695,8 @@ pub open spec fn sys_call(f: Sys, vs: Seq<Val>, m: Mem, w: World) -> RtRes {
 /// The `Lib` functions, on strings and integers.
 ///
 /// `size` wraps the length to `W` bits.  In a run that the implementation
-/// can complete, every string is shorter than `2^(W-1)` (the heap is
-/// capped, `RUNTIME_SPEC.md` §6), so this only makes the model total.
+/// can complete, every string is shorter than `2^(W-1)`, as the heap is
+/// capped, so this only makes the model total.
 pub open spec fn lib_call(
     f: Lib,
     vs: Seq<Val>,
@@ -752,8 +749,8 @@ pub open spec fn alloc_call(f: Alloc, vs: Seq<Val>, m: Mem, w: World) -> RtRes {
     }
 }
 
-/// The runtime library (`RUNTIME_SPEC.md`) on the arguments `vs`.  An
-/// argument that is missing or of the wrong sort reads as `0` or `nil`.
+/// The runtime library on the arguments `vs`.  An argument that is missing
+/// or of the wrong sort reads as `0` or `nil`.
 ///
 /// Opaque, so that proofs about arbitrary statements do not unfold every
 /// library function; `lemma_rt_events`, `lemma_rt_quiet` and

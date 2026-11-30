@@ -296,7 +296,8 @@ fn new_block(env: &mut Env, o: Obj) -> Option<Val> {
     Some(Val::Ptr(Ptr::Ref(b)))
 }
 
-/// The runtime library, as `RUNTIME_SPEC.md` gives it.
+/// The runtime library on the arguments `vs`.  An argument that is missing
+/// reads as `0` or `nil`.
 fn rt_call(f: Rt, vs: &[Val], env: &mut Env, m: Mode) -> RtEnd {
     let int = |k: usize| as_int(vs.get(k).cloned());
     let ptr = |k: usize| as_ptr(vs.get(k).cloned());

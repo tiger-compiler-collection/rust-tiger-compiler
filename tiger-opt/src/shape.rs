@@ -1,8 +1,6 @@
-//! The types of a program: the certificate (`Cert`) that lowering gives
-//! beside the program, and its checker `check_shapes`.
-//!
-//! The IR has no types, but code generation needs them.  The section "Types"
-//! of `README.md` gives the rules.
+//! The types of a program, which code generation needs but the IR does not
+//! have: the certificate (`Cert`) that lowering gives beside the program, and
+//! its checker `check_shapes`.
 
 use crate::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs

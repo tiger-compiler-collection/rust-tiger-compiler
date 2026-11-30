@@ -1,10 +1,6 @@
-//! Verified translation from the IR to the LLVM model (`lir`): expressions,
-//! and straight-line statements to one basic block.
-//!
-//! `theorem_block_correct` shows that the block does what the IR does, or
-//! runs out of memory, and that it has no undefined behaviour.  The proofs are
-//! Hoare triples (`exp_code_ok`, `stm_code_ok`).  A call of a Tiger function
-//! ends a basic block, so `cfg.rs` compiles it.
+//! Translation of expressions, and of straight-line statements to one basic
+//! block, proved with Hoare triples (`exp_code_ok`, `stm_code_ok`).  A call
+//! of a Tiger function ends a block, so it is compiled with control flow.
 
 use crate::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs
@@ -3654,10 +3650,10 @@ proof fn lemma_record_code(
     }
 }
 
-/// Compile `x := record(a)` (decisions 23, 40, 42): the code for the
-/// fields, `alloc_record(n)` into the scratch register `p`, a store of
-/// each field, then `x := p`.  `None` if registers run out, or if the
-/// record's bytes are not an `iW` (no such record fits in memory).
+/// Compile `x := record(a)`: the code for the fields, `alloc_record(n)`
+/// into the scratch register `p`, a store of each field, then `x := p`.
+/// `None` if registers run out, or if the record's bytes are not an `iW`
+/// (no such record fits in memory).
 fn compile_record(x: Temp, a: &Args, base: Reg, mode: Mode) -> (r: Option<
     Vec<Instr>,
 >)

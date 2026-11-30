@@ -1,7 +1,5 @@
-//! The verified IR of the Tiger compiler, an optional optimiser on it, and
-//! verified code generation to a model of LLVM IR.
-//!
-//! `README.md` describes what the proofs show.
+//! The verified IR of the Tiger compiler, an optimiser on it, and code
+//! generation from it to a model of LLVM IR.
 
 #![cfg_attr(not(feature = "std"), no_std)]
 

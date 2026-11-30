@@ -1,9 +1,6 @@
 //! What the type checker guarantees of a program, stated on the IR
-//! (`wf_prog`), and the checker `check_prog`.
-//!
-//! In a well-formed program, each call fits the function that it calls, and
-//! no `break` leaves a function body.  Each pass keeps these properties
-//! (`keeps_wf`).
+//! (`wf_prog`): each call fits its function, and no `break` leaves a function
+//! body.  `check_prog` checks it, and each pass keeps it (`keeps_wf`).
 
 use crate::ir::*;
 #[allow(unused_imports)] // used only in specifications and proofs

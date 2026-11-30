@@ -1,8 +1,5 @@
-//! Whole programs: a table of string literals, a table of functions, and a
-//! main statement.
-//!
-//! `optimize_prog` optimises each function and the main statement, and
-//! `theorem_prog_equiv` shows that the result is equivalent.
+//! Whole programs: `optimize_prog` optimises each function and the main
+//! statement, and `theorem_prog_equiv` shows that the result is equivalent.
 
 use crate::ir::*;
 use crate::pipeline::*;

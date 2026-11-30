@@ -1,9 +1,6 @@
-//! How a machine state of the LLVM model represents a state of the IR
-//! (specification).
-//!
-//! Each block of the IR has the same number in the heap, laid out by its type
-//! (`lay_out`).  A machine state agrees with a state of the IR (`agree`) when
-//! the registers, the heap and the outside world match.
+//! How a machine state of the LLVM model represents a state of the IR: each
+//! block keeps its number in the heap, laid out by its type (`lay_out`), and
+//! the two agree (`agree`) when the registers, heap and world match.
 
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::ir::*;

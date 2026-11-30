@@ -1,8 +1,5 @@
-//! The IR of the optimiser and of code generation: Appel's Tree IR, with
-//! simplifications for verification.
-//!
-//! Control flow is structured (`If`, `While`, `Break`).  Expressions are pure,
-//! and a call is a statement.  Integers (`Exp`) and pointers (`PExp`) are two
+//! The IR: Appel's Tree IR with structured control flow, pure expressions and
+//! calls as statements.  Integers (`Exp`) and pointers (`PExp`) are two
 //! sorts, and there is no pointer arithmetic.
 
 use alloc::boxed::Box;
@@ -90,9 +87,9 @@ pub enum Dst {
     Ptr(Temp),
 }
 
-/// A function of the runtime library (`RUNTIME_SPEC.md`), of one of three
-/// kinds.  Only lowering calls `Lib::StringEq`, `Lib::StringCmp` and the
-/// `Alloc` functions; the others are Tiger's standard library.
+/// A function of the runtime library, of one of three kinds.  Only
+/// lowering calls `Lib::StringEq`, `Lib::StringCmp` and the `Alloc`
+/// functions; the others are Tiger's standard library.
 #[derive(Clone, Copy, Debug)]
 pub enum Rt {
     /// Dealings with the operating system: input, output, and the end of
@@ -216,11 +213,8 @@ pub enum Stm {
     /// Runs the body while the condition is non-zero.
     While(Exp, Box<Stm>),
     /// `Break(n)` leaves the `n + 1` innermost enclosing `While`s.  Tiger's
-    /// `break` is `Break(0)`, unless lowering has put IR loops of its own
-    /// between the `break` and its Tiger loop: a `break` in a `while`
-    /// condition belongs to the enclosing loop, but the statements of the
-    /// condition run inside the `while`'s IR loop, so it becomes `Break(1)`.
-    /// The type checker rejects a `break` outside a loop.
+    /// `break` is `Break(0)`, but `Break(1)` in a `while` condition with
+    /// statements, which run inside the `while`'s own IR loop.
     Break(u32),
     /// `Call(d, f, args)` evaluates `args` left to right, runs function
     /// `f` on them, and assigns its result to `d`, if given.

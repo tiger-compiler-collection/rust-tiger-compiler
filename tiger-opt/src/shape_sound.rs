@@ -1,9 +1,6 @@
-//! The soundness of the certificate: what a well-typed program guarantees of
-//! its runs.
-//!
-//! In a well-typed state, each access fits its block, and a well-typed
-//! statement keeps the state well-typed (`lemma_exec_has`).  A program starts
-//! in a well-typed state, so it ends in one (`theorem_shapes_sound`).
+//! What a well-typed program guarantees of its runs: in a well-typed state
+//! each access fits its block, and a run keeps the state well-typed
+//! (`theorem_shapes_sound`).
 
 #[allow(unused_imports)] // used only in specifications and proofs
 use crate::ir::*;

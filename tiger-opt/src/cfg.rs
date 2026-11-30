@@ -1,9 +1,6 @@
-//! Verified translation of structured statements to control-flow graphs of
-//! basic blocks (`lir::BasicBlock`), one graph for each function.
-//!
-//! `compile_cfg` builds the blocks, and `lemma_cfg` shows that they run as
-//! the statement does.  `theorem_cfg_correct` relates the IR and the graph in
-//! the two directions, because they use fuel differently.
+//! Translation of structured statements to control-flow graphs, one for each
+//! function.  `theorem_cfg_correct` relates the IR and the graph in both
+//! directions, since they use fuel differently.
 
 use crate::codegen::*;
 use crate::ir::*;
@@ -2623,10 +2620,10 @@ proof fn lemma_cfg_defined(
 /// the runtime has no room for an object; its events are then a prefix of
 /// the IR's.
 ///
-/// The events of a run that does not end correspond as prefixes
-/// (decision 41): with the same fuel, the graph's events are a prefix of
-/// the IR's however it stops, and when the IR runs out of fuel, the graph
-/// gets past the IR's events with enough fuel, or runs out of memory.
+/// The events of a run that does not end correspond as prefixes: with the
+/// same fuel, the graph's events are a prefix of the IR's however it stops,
+/// and when the IR runs out of fuel, the graph gets past the IR's events
+/// with enough fuel, or runs out of memory.
 pub proof fn theorem_cfg_correct(
     s: Stm,
     c: Cfg,
