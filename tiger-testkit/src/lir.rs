@@ -1,11 +1,5 @@
-//! An interpreter of LIR, written from the LLVM Language Reference, on the
-//! memory of LLVM in bytes of a `State`.
-//!
-//! It is independent of the model in `tiger_opt::lir`: wrapping
-//! `add`/`sub`/`mul`, the `*.with.overflow` intrinsics, `sdiv` and its
-//! undefined cases, `icmp` on integers and on pointers, `select`,
-//! `getelementptr inbounds` with `load` and `store`, `call`, `br` and
-//! `ret`.
+//! An interpreter of LIR on the bytes of a `State`, written from the LLVM
+//! Language Reference apart from the model in `tiger_opt::lir`.
 
 use tiger_opt::compile::LProg;
 use tiger_opt::ir::Dst;
@@ -318,10 +312,7 @@ fn larg_val(a: &LArg, st: &State, m: Mode) -> V {
 
 /// The blocks from block 0, the functions of the program being `lfs`, with
 /// at most `fuel` jumps and calls in all, callees' included (LLVM itself
-/// has no such limit); a return leaves the rest in `fuel`.  `br i1` goes
-/// to its first label when the loaded value is not `0`.  A call starts with
-/// no slot set but the parameters, and the caller has its own back when
-/// it returns.
+/// has no such limit); a return leaves the rest in `fuel`.
 fn run_fn(
     lfs: &[LFun],
     bs: &[BasicBlock],

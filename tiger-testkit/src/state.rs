@@ -37,7 +37,7 @@ pub struct Obj {
     pub words: Vec<V>,
 }
 
-/// An event of the outside world (`RUNTIME_SPEC.md` §1).
+/// An event of the outside world.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Out(Vec<u8>),

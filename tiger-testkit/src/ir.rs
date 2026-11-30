@@ -269,7 +269,7 @@ pub fn returns() -> (u64, u64) {
     (RETURNS.with(Cell::get), NESTED.with(Cell::get))
 }
 
-/// The IR with `If`, `While`, `Break` and calls, as `src/sem.rs` runs it:
+/// The IR with `If`, `While`, `Break` and calls, as `tiger_opt::sem` runs it:
 /// each iteration of a loop and each call uses a unit of fuel, and the body
 /// gets the rest.
 pub fn run_ir(
@@ -289,8 +289,8 @@ pub fn run_ir(
             Ok(_) => run_ir(a, st, fuel, fs, m),
             Err(f) => IrEnd::Fault(f),
         },
-        // A Rust loop, not one recursive call for each iteration. A long
-        // loop does not overflow the stack of the test.
+        // a Rust loop, not a recursive call for each iteration, so that a
+        // long loop does not overflow the test's stack
         Stm::While(c, b) => {
             let mut fuel = fuel;
             loop {

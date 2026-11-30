@@ -1,6 +1,6 @@
-//! The runtime, written from `RUNTIME_SPEC.md`: what each of its functions
-//! does with the characters of strings and with the outside world.  The
-//! two interpreters call it, each on its own memory.
+//! The runtime's functions on the characters of strings and on the outside
+//! world, written apart from `tiger_opt`'s contract. Both interpreters call
+//! it, each on its own memory.
 
 use tiger_opt::ir::{Lib, Sys};
 use tiger_opt::lir::LRt;
@@ -28,10 +28,9 @@ pub enum RtVal {
     S(Vec<u8>),
 }
 
-/// A function of the runtime (`RUNTIME_SPEC.md` §3, §4) on its arguments
-/// and the outside world of `st`: its result, if any.  A string that `nil`
-/// points to is empty.  Records and arrays are not here: each side makes
-/// them in its own memory.
+/// A function of the runtime on its arguments and the outside world of
+/// `st`: its result, if any. Records and arrays are not here: each side
+/// makes them in its own memory.
 pub fn runtime(
     f: LRt,
     a: &[RtVal],
