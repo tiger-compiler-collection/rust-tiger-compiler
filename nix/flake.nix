@@ -1,7 +1,7 @@
 {
   description = "Tiger compiler in Rust";
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst";
     flake-utils.url = "github:numtide/flake-utils";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -61,8 +61,8 @@
             sourceRoot = "verus-${asset.name}";
 
             nativeBuildInputs = [ pkgs.unzip pkgs.makeWrapper ]
-              ++ lib.optional stdenv.isLinux pkgs.autoPatchelfHook;
-            buildInputs = lib.optionals stdenv.isLinux [
+              ++ lib.optional stdenv.hostPlatform.isLinux pkgs.autoPatchelfHook;
+            buildInputs = lib.optionals stdenv.hostPlatform.isLinux [
               rustToolchain
               stdenv.cc.cc.lib
               pkgs.zlib
@@ -80,7 +80,7 @@
                   --set VERUS_USE_RUSTUP 0 \
                   --set VERUS_Z3_PATH $out/libexec/verus/z3 \
                   --prefix PATH : ${rustToolchain}/bin \
-                  ${lib.optionalString stdenv.isDarwin
+                  ${lib.optionalString stdenv.hostPlatform.isDarwin
                     "--prefix DYLD_FALLBACK_LIBRARY_PATH : ${rustToolchain}/lib"}
               done
               runHook postInstall
