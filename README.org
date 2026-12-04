@@ -48,9 +48,9 @@ The shell provides:
   release was built against, so bump the two together.
 - Verus (=verus=, =cargo verus=), the upstream binary release wrapped to
   use the toolchain above instead of rustup.
-- LLVM 22 from the binary cache, for inkwell in =tiger-codegen=. The
-  shell sets =LLVM_SYS_221_PREFIX=, and the crate links the shared
-  library =libLLVM=. The move to LLVM 23 waits for nixos-26.11.
+- LLVM 23 from the binary cache, for inkwell in =tiger-codegen=. The
+  shell sets =LLVM_SYS_231_PREFIX=, and the crate links the shared
+  library =libLLVM=.
 
 Build and test the whole workspace from the repository root:
 

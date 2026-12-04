@@ -23,13 +23,10 @@
         # same channel).  It must match the toolchain Verus was built with.
         rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
 
-        # LLVM for tiger-codegen: inkwell's `llvm22-1`, through llvm-sys 221.
+        # LLVM for tiger-codegen: inkwell's `llvm23-1`, through llvm-sys 231.
         # The binary cache has it for both systems.  `dev` holds
         # `llvm-config`, which tells llvm-sys where the libraries are.
-        # TODO(backend): move to LLVM 23 with nixos-26.11.  26.05's
-        # llvmPackages_23 is not in the binary cache on aarch64-darwin, and
-        # its test suite fails when it is built from source.
-        llvm = pkgs.llvmPackages_22.llvm;
+        llvm = pkgs.llvmPackages_23.llvm;
 
         # Verus: the upstream binary release.  It is not in nixpkgs, and it
         # dlopens the exact `librustc_driver` of `rustToolchain`, so it is
@@ -99,7 +96,7 @@
             llvm.dev
           ];
 
-          LLVM_SYS_221_PREFIX = "${llvm.dev}";
+          LLVM_SYS_231_PREFIX = "${llvm.dev}";
 
           # `nix develop` sets $out to $PWD/outputs/out and the ld wrapper
           # adds `-rpath $out/lib`; the space in this checkout's path splits
