@@ -21,7 +21,8 @@
         # Rust toolchain: pinned by rust-toolchain.toml (the repository root
         # symlinks to the copy next to this file, so rustup users get the
         # same channel).  It must match the toolchain Verus was built with.
-        rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+        rustToolchain =
+          pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
 
         # LLVM for tiger-codegen: inkwell's `llvm23-1`, through llvm-sys 231.
         # The binary cache has it for both systems.  `dev` holds
@@ -70,15 +71,17 @@
               runHook preInstall
               mkdir -p $out/libexec/verus $out/bin
               cp -r verus cargo-verus rust_verify z3 verusdoc \
-                vstd.vir *.rlib *${stdenv.hostPlatform.extensions.sharedLibrary} \
+                vstd.vir *.rlib \
+                *${stdenv.hostPlatform.extensions.sharedLibrary} \
                 version.json $out/libexec/verus/
               for exe in verus cargo-verus; do
                 makeWrapper $out/libexec/verus/$exe $out/bin/$exe \
                   --set VERUS_USE_RUSTUP 0 \
                   --set VERUS_Z3_PATH $out/libexec/verus/z3 \
                   --prefix PATH : ${rustToolchain}/bin \
-                  ${lib.optionalString stdenv.hostPlatform.isDarwin
-                    "--prefix DYLD_FALLBACK_LIBRARY_PATH : ${rustToolchain}/lib"}
+                  ${lib.optionalString stdenv.hostPlatform.isDarwin (
+                    "--prefix DYLD_FALLBACK_LIBRARY_PATH : "
+                    + "${rustToolchain}/lib")}
               done
               runHook postInstall
             '';
