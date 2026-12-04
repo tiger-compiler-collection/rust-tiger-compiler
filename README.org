@@ -11,16 +11,16 @@ Implementation/, written in Rust.
 |                  | syntax tree                                           |
 | =tiger-semant/=  | Type checking, diagnostics, escape analysis, and      |
 |                  | lowering to the IR of =tiger-opt=                     |
-| =tiger-opt/=     | Verified IR between the checked AST and LLVM IR, an   |
-|                  | optional optimiser, and code generation to a model of |
-|                  | LLVM IR, all verified; see its =README.md=            |
+| =tiger-opt/=     | The IR, an optimiser on it, and code generation to a  |
+|                  | model of LLVM IR, verified with Verus; see its        |
+|                  | =README.md=                                           |
 | =tiger-codegen/= | Emitter from that model of LLVM IR to LLVM IR, with   |
 |                  | inkwell, and the targets: object files and linking    |
 |                  | with the runtime, or one file of assembly for SPIM;   |
 |                  | not verified                                          |
-| =tiger-lib/=     | The runtime library: a core verified against the      |
-|                  | runtime's contracts, and the C ABI that compiled code |
-|                  | calls, on the host or on SPIM; see its =README.md=    |
+| =tiger-lib/=     | The runtime library, verified against the runtime's   |
+|                  | contract, and the C ABI that compiled code calls, on  |
+|                  | the host or on SPIM; see its =README.md=              |
 | =tiger-cmd/=     | =tigercc=, the compiler: from a Tiger program to an   |
 |                  | executable, an object file or LLVM IR                 |
 | =tiger-testkit/= | Support for the tests only: interpreters of the IR    |
@@ -59,10 +59,10 @@ cargo build
 cargo test
 #+end_src
 
-Verify the Verus proofs of =tiger-opt=:
+Verify the Verus proofs, of =tiger-opt= and then of =tiger-lib=:
 
 #+begin_src sh
-cd tiger-opt && cargo verus verify
+cd tiger-lib && cargo verus verify
 #+end_src
 
 * Usage
@@ -99,8 +99,8 @@ spim -quiet -delayed_branches -stext 65536 -ldata 1507328 -file queue.s
 
 =tigercc --help= lists the options: the output (=--emit= an executable,
 an object file or LLVM IR), the target, what an integer overflow does,
-the cap of the heap, and another directory of the runtime. There are no
-optimisations yet.
+the cap of the heap, and another directory of the runtime. =tigercc=
+does not run the optimiser.
 
 * Status
 

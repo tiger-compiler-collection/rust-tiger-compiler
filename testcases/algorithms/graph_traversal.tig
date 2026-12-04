@@ -1,5 +1,5 @@
 /* Undirected graph with adjacency lists, recursive DFS and queue-based BFS.
-   Vertex 6 is isolated. A cycle tests visited marking. Both traversals O(V+E). */
+   Vertex 6 is isolated, and a cycle tests the visited marks. Both O(V+E). */
 let
     type edge = {target: int, next: edge}
     type graph = array of edge

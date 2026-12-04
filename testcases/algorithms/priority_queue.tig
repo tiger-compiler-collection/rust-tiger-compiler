@@ -1,5 +1,5 @@
 /* Min-heap priority queue of jobs; smaller priority runs first.
-   Equal priorities are FIFO via an insertion sequence number. O(log n) push/pop. */
+   Equal priorities are FIFO by insertion number. O(log n) push and pop. */
 let
     type job = {name: string, priority: int, order: int}
     type jobs = array of job
