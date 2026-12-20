@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! How a program ends. Each case runs in a child, which calls the exports
 //! until the program ends; the parent checks its code, output and errors.
 use std::env;

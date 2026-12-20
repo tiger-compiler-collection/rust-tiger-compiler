@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Lexical scopes for the separate type and variable/function namespaces.
 
 use tiger_ast::ast::Symbol;

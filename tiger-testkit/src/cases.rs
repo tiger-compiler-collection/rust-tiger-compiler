@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The cases of `testcases/cases.json`: whole Tiger programs, each with the
 //! input that it reads and the output that it must write.
 

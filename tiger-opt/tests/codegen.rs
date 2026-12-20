@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Executable checks of code generation: the generated code runs on the
 //! interpreter of LIR in `tiger-testkit`, and each test compares the result
 //! with its interpreter of the IR.

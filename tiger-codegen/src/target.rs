@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The targets, and how a module becomes an object file or an executable.
 //! What a program means depends only on the target's word size.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Differential tests of the emitter and the runtime together: the LIR
 //! interpreter with the testkit's runtime, and the native code with
 //! `tiger-lib`'s, must end each program in the same way, after the same

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* Min-heap priority queue of jobs; smaller priority runs first.
    Equal priorities are FIFO by insertion number. O(log n) push and pop. */
 let

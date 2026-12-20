@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The runtime's functions against the manual (A.4), read independently of
 //! the contract.
 use tiger_lib::alloc::{alloc_record, init_array, init_array_ptr};

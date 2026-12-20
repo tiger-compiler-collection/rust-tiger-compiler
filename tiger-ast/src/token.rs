@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The tokens of Tiger: the output of the [lexer](crate::lexer), and the
 //! terminals of `tiger.lalrpop`. Each variant has its Logos rule.
 

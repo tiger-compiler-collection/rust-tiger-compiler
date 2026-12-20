@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Expression simplification.  Each rewrite rule has the contract `rule_ok`,
 //! and `simplify_stm` applies the rules bottom-up.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 #![allow(dead_code)]
 
 use lalrpop_util::ParseError;

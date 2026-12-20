@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* Repeated integer calculations: three whitespace-separated tokens a op b.
    Operators: + - * /. Division truncates toward zero. q or EOF at the first
    token exits. Values are bounded to [-10000,10000] to avoid overflow. */

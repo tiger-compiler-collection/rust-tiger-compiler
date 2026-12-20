@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Differential tests of the emitter, on programs that do not call the
 //! runtime: the LIR interpreter and LLVM's JIT must end each in the same
 //! way, with the same words in memory. The native runs take place in

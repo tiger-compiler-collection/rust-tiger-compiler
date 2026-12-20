@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of `while` and `for`: the parts, the end of a body, and a
 //! dangling `else` after a body.
 

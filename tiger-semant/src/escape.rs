@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Escape analysis, Appel's `FindEscape` (section 6.2).
 
 use tiger_ast::ast::{Declaration, Expr, FuncDec, Var};

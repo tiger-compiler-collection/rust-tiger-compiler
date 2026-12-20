@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

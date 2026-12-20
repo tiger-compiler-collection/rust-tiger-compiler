@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! How a machine state of the LLVM model represents a state of the IR: each
 //! block keeps its number in the heap, laid out by its type (`lay_out`), and
 //! the two agree (`agree`) when the registers, heap and world match.

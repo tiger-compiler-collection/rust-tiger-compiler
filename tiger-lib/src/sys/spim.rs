@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! SPIM, through its system calls in `spim/sys.s`.
 
 use core::alloc::{GlobalAlloc, Layout};

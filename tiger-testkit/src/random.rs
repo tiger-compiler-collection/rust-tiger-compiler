@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Random programs of the IR for the differential tests, with their
 //! certificates, and the start states for them.  Each generator gives
 //! well-typed code; most also give faults, `break`s and loops that do not

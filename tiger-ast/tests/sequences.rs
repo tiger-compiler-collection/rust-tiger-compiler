@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of sequences in parentheses: grouping, nesting, and the end
 //! of an expression.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of positions. A position is a byte offset into the source, from 0.
 //! All the bytes before a token count, also those of whitespace and comments.
 

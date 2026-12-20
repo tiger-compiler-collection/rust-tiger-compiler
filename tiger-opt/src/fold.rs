@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Branch folding.  An `If` on a constant becomes the branch that it takes, a
 //! `While` on `0` becomes `Nop`, and sequences lose their `Nop`s.  Only a
 //! constant that fits the width `W` folds.

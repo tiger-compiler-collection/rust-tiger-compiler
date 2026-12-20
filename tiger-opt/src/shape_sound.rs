@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! What a well-typed program guarantees of its runs: in a well-typed state
 //! each access fits its block, and a run keeps the state well-typed
 //! (`theorem_shapes_sound`).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The 64-bit hosts, through Rust's standard library.
 
 use std::alloc::{Layout, alloc_zeroed, dealloc};

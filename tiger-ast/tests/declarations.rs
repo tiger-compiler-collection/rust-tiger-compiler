@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of `let`: the three kinds of declaration, the groups of
 //! function or type declarations, and their positions.
 

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* Longest common subsequence: O(m*n) DP with reconstruction.
    Every matrix row is allocated separately: array initializers are evaluated
    only once, so repeating one row would alias all rows. */

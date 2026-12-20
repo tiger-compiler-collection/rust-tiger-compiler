@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! `tigercc`, the Tiger compiler.
 
 use std::ffi::OsString;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The modules and the object files that the emitter makes.
 
 use std::fs;

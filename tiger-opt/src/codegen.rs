@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Translation of expressions, and of straight-line statements to one basic
 //! block, proved with Hoare triples (`exp_code_ok`, `stm_code_ok`).  A call
 //! of a Tiger function ends a block, so it is compiled with control flow.

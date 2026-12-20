@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Lower and run each case of `testcases/cases.json`, and compare its output.
 
 mod support;

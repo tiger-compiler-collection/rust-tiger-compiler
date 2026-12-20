@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The exports, called as compiled code calls them, on objects read as the
 //! ABI lays them out.
 use std::ptr;

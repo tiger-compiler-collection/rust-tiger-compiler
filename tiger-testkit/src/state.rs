@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The state of a run, shared by the two interpreters: the temporaries, the
 //! memory of the IR, the memory of LLVM in bytes, and the outside world.
 

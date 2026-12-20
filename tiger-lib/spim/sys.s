@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 # The system layer of the Tiger runtime on SPIM: the program's main, SPIM's
 # system calls, and the functions of a C library that compiled code calls.
 #
