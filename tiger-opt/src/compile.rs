@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Compilation of whole programs, and the compiler from the IR on: the
 //! optimiser, then code generation.  The runtime's entry, which calls the
 //! main graph and then flushes the output and exits, is outside the theorems.

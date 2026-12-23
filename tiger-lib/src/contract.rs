@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! How the result of a runtime function is stated against the runtime's
 //! contract, `tiger_opt::lir::rt_contract`.
 #[allow(unused_imports)] // used only in specifications and proofs

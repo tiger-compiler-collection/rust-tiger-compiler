@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* Streaming integer statistics. Enter whitespace-separated signed integers,
    q, or EOF. Invalid tokens are ignored with a diagnostic. At most 1000
    values in [-10000,10000] keep the sum within signed 32-bit range. */

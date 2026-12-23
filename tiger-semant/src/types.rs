@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Semantic types and their identities within one checked program.
 
 use std::ops::Range;

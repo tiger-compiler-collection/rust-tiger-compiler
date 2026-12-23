@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Passes in sequence.  `run_pipeline` gives the program after each pass.  It
 //! proves that each step and each prefix is correct, and it bounds the size.
 

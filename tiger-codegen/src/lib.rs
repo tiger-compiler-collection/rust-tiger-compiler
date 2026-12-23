@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! LLVM IR from LIR. The emitter is not verified, so it does no more than
 //! write each instruction as the LLVM code that `tiger_opt::lir` gives.
 

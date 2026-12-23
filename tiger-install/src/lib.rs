@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Build the runtime of each target from `tiger-lib` and install it in a
 //! directory named after the target.
 

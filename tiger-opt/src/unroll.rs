@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Loop unrolling.  An innermost loop with at most `max_body` nodes becomes
 //! `while c do (b; if c then b)`.  The proof is a simulation in the two
 //! directions, because the unrolled loop needs less fuel.

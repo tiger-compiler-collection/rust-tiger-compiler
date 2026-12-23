@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of `if-then` and `if-then-else`: the parts, the end of a
 //! branch, and the `if` of a dangling `else`.
 

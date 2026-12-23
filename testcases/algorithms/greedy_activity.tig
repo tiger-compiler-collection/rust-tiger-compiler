@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* Maximum-cardinality activity selection: sort by finish time, then greedily
    accept nonoverlapping intervals [start, finish). Sorting uses insertion sort
    O(n^2); selection O(n). This solves the unweighted scheduling problem. */

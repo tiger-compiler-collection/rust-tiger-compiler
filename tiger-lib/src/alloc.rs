@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! `alloc_record`, `init_array` and `init_array_ptr`: their checks, and
 //! the room left after their blocks. [`abi`](crate::abi) makes the blocks.
 use crate::contract::*;

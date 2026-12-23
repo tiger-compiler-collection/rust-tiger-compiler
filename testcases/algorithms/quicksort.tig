@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* In-place quicksort: last-element pivot and Lomuto partition.
    Average O(n log n), worst O(n^2); duplicate and negative keys included. */
 let

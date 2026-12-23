@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of variables, chains of fields and subscripts, assignment
 //! targets, and array creation, which starts like a subscript.
 

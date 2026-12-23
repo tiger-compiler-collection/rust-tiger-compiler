@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! `print`, `flush`, `getchar` and `exit`, through the trusted primitives
 //! of `Io`.
 use crate::contract::*;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The Tiger runtime library, verified against the runtime's contract,
 //! `tiger_opt::lir::rt_contract`, which code generation trusts. The layer
 //! that compiled code calls, [`abi`], is not verified.

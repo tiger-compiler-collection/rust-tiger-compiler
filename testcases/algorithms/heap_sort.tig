@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* A zero-based max heap, bottom-up construction, and in-place heapsort.
    Build: O(n). Sort: O(n log n). Auxiliary array space: O(1). */
 let

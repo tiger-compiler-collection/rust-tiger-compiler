@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Translation to the IR of `tiger-opt` (Appel's Translate, chapter 7).
 //! The table at the top of `tiger_opt::tiger` shows the IR of each
 //! construct.

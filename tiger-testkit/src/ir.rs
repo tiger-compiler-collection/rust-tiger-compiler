@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! An interpreter of the IR, as `tiger_opt::sem` runs it, on the IR's
 //! memory of a `State`.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of lowering. Each program must pass the IR checkers and run as
 //! expected on the interpreter.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! What the ABI layer needs from the platform, a backend for each. They are
 //! trusted, like the layer above.
 

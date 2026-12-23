@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The escapes of Tiger string literals. A literal is a string of ASCII
 //! bytes, not UTF-8 text.
 

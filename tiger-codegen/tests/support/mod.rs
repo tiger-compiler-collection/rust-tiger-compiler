@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The harness of the differential tests, and their blocks in native
 //! memory.
 

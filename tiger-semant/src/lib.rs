@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Semantic analysis of Tiger programs: type checking, escape analysis,
 //! and lowering to the IR of `tiger-opt`.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The runtime functions as compiled code calls them, on objects in native
 //! memory, and the entry that runs a compiled program. This layer is plain
 //! Rust, outside the proofs.

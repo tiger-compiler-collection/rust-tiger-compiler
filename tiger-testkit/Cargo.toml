@@ -2,6 +2,7 @@
 name = "tiger-testkit"
 version = "0.1.0"
 authors = ["Pusen Yi"]
+license-file.workspace = true
 edition = "2024"
 description = "Test-only support for the Tiger compiler's crates"
 publish = false

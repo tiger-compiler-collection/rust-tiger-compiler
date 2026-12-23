@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of the lexer and the parser together. Comments do not get to
 //! the grammar, and string literals arrive with their escapes applied.
 

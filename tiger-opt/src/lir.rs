@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! A model of the subset of LLVM IR that code generation emits.  A function
 //! (`LFun`) is a control-flow graph of basic blocks, which `run_cfg` runs on
 //! a machine state (`LState`).

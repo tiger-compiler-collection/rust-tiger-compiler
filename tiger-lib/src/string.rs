@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The functions on strings and integers, and the comparisons of strings.
 //! A string argument is a slice of its characters.
 use crate::contract::*;

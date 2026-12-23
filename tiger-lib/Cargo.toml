@@ -2,6 +2,7 @@
 name = "tiger-lib"
 version = "0.1.0"
 authors = ["Pusen Yi"]
+license-file.workspace = true
 edition = "2024"
 description = "The Tiger runtime library, verified with Verus"
 

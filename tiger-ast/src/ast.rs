@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 /// A point in the source: a byte offset counted from 0, not a line and column
 /// and not a span. An infix operation, `:=` included, is placed on its
 /// operator; anything else on where it starts, which is its keyword, its

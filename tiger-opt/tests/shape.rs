@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Executable checks of `check_shapes` against the rules of the type checker:
 //! programs as lowering gives them, and programs that break one rule each.
 

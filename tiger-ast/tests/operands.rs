@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of the expressions that the SML grammar of Tiger accepts as
 //! operands.
 

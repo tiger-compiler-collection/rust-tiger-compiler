@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! `tigercc` as a user runs it, on this machine and on SPIM.
 
 use std::io::Write;

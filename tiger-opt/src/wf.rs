@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! What the type checker guarantees of a program, stated on the IR
 //! (`wf_prog`): each call fits its function, and no `break` leaves a function
 //! body.  `check_prog` checks it, and each pass keeps it (`keeps_wf`).

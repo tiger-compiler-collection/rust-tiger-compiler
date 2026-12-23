@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The IR: Appel's Tree IR with structured control flow, pure expressions and
 //! calls as statements.  Integers (`Exp`) and pointers (`PExp`) are two
 //! sorts, and there is no pointer arithmetic.

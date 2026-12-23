@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of record creation: the field initializers (`name = exp`) and
 //! their positions.
 

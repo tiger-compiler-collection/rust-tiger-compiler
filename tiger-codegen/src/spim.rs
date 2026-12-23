@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! One file for SPIM from parts of LLVM's MIPS assembly. SPIM loads one
 //! file and has no linker, and its assembler does not take what LLVM
 //! writes as it is:

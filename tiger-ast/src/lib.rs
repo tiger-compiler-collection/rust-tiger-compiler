@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 use lalrpop_util::{ParseError, lalrpop_mod};
 
 pub mod ast;

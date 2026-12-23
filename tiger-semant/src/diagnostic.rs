@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Structured semantic diagnostics, separate from source presentation.
 
 use std::fmt;

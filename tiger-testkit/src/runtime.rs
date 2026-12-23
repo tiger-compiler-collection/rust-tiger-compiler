@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The runtime's functions on the characters of strings and on the outside
 //! world, written apart from `tiger_opt`'s contract. Both interpreters call
 //! it, each on its own memory.

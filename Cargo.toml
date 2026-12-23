@@ -10,3 +10,6 @@ members = [
     "tiger-semant",
     "tiger-testkit",
 ]
+
+[workspace.package]
+license-file = "LICENSE"

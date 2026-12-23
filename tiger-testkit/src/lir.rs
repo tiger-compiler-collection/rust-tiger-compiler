@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! An interpreter of LIR on the bytes of a `State`, written from the LLVM
 //! Language Reference apart from the model in `tiger_opt::lir`.
 

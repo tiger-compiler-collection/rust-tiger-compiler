@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 {
   description = "Tiger compiler in Rust";
   inputs = {

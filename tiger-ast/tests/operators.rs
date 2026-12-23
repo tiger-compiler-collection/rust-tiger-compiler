@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Tests of binary operators: the opcodes, precedence, associativity,
 //! bad operands, and positions.
 

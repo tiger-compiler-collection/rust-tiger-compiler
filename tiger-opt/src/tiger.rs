@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! What lowering builds for each construct of the Tiger AST, and the
 //! constructs that have no IR node (`mk_gt`, `mk_while_pre`, `mk_for`, ...),
 //! each with a lemma on its meaning.

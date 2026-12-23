@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Parse each `.tig` file in `testcases/` of the repository.
 
 mod common;

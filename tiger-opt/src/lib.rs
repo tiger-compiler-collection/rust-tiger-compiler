@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The verified IR of the Tiger compiler, an optimiser on it, and code
 //! generation from it to a model of LLVM IR.
 

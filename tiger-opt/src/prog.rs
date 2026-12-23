@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Whole programs: `optimize_prog` optimises each function and the main
 //! statement, and `theorem_prog_equiv` shows that the result is equivalent.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The types of a program, which code generation needs but the IR does not
 //! have: the certificate (`Cert`) that lowering gives beside the program, and
 //! its checker `check_shapes`.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The correctness criterion `equiv`: from each state, two equivalent
 //! statements end in the same way after the same events, or both diverge
 //! with the same events (`theorem_equiv_sound`).

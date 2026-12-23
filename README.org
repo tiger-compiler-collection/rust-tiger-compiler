@@ -1,7 +1,12 @@
 #+title: rust-tiger-compiler
 
+[[file:LICENSE][https://img.shields.io/badge/License-MITNC--1.0-red.svg]]
+
 A compiler for the Tiger language of Appel's /Modern Compiler
 Implementation/, written in Rust.
+
+The [[file:LICENSE][MIT + NO CLAUDE License (MITNC-1.0)]] grants MIT-style permissions
+with an exclusion for Anthropic and related parties defined in Section 2.
 
 * Layout
 

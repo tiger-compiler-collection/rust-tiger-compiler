@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Executable checks of the optimiser, against an independent interpreter
 //! that follows `src/sem.rs`.  They check the specification, not the proofs.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! The semantics of the IR, which has no undefined behaviour.  `exec` runs a
 //! statement with fuel, and each loop iteration and each call uses one unit.
 

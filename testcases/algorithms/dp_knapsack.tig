@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* 0/1 knapsack, O(items * capacity) time and O(capacity) space.
    Capacities MUST be visited downwards so each item is used at most once. */
 let

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
+
 /* A small in-memory task list. Line commands: add TEXT, list, done ID, quit.
    IDs are stable; additions preserve order. Tasks disappear when the program
    exits. Invalid commands and unknown IDs leave the list unchanged. */

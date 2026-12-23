@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Lower a program, check its IR with the checkers of `tiger-opt`, and run
 //! it on the interpreter.
 

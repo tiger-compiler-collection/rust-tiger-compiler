@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
 //! Translation of structured statements to control-flow graphs, one for each
 //! function.  `theorem_cfg_correct` relates the IR and the graph in both
 //! directions, since they use fuel differently.
